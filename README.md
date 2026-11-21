@@ -11,7 +11,7 @@
   <a href="https://img.shields.io/badge/MCP-Ready-00ADD8?style=for-the-badge"><img src="https://img.shields.io/badge/MCP-Ready-00ADD8?style=for-the-badge" alt="Model Context Protocol"></a>
 </p>
 
-**Performance Room** is a cross-platform SQL Server execution plan analyzer, query optimization engine, and AI MCP server. It parses `.sqlplan` XML, automatically identifies performance bottlenecks across 30+ optimization rules, suggests missing indexes with executable DDL, and delivers actionable, severity-graded advice — available as a cross-platform desktop GUI (Avalonia), interactive terminal REPL / CLI tool, SSMS extension, and Blazor Web viewer.
+**Performance Room** is a cross-platform SQL Server execution plan analyzer, query optimization engine, and AI MCP server. It parses `.sqlplan` XML, automatically identifies performance bottlenecks across 40+ optimization rules, suggests missing indexes with executable DDL, and delivers actionable, severity-graded advice — available as a cross-platform desktop GUI (Avalonia), interactive terminal REPL / CLI tool, SSMS extension, and Blazor Web viewer.
 
 Built for developers, DBAs, and SREs who want automated, deep-dive plan analysis without clicking through SSMS.
 
@@ -136,17 +136,17 @@ Interact with your execution plans natively through AI agents like Claude Code, 
 
 ---
 
-## ⚡ What It Detects: The 30 Optimization Rules
+## ⚡ What It Detects: The 40+ Optimization Rules
 
-Performance Room executes 30 battle-tested optimization rules against every plan:
+Performance Room executes 40+ battle-tested optimization rules against every plan:
 
 | Category | Optimization Rules & Detections |
 | :--- | :--- |
-| **Memory & Spills** | Large memory grants (>100MB), low grant usage ratio (<50%), TempDB hash spills, sort spills, exchange spills |
+| **Memory & Spills** | Large memory grants (>100MB), low grant usage ratio (<50%), multi-level recursive TempDB spills (Rule 41), TempDB hash spills, sort spills, exchange spills |
 | **Cardinality Estimates** | Severe estimate mismatches (>10x divergence), zero-row actuals on high-cost operators, row goal distortion |
-| **Indexes & Lookups** | High-impact missing indexes with ready-to-run DDL, Key Lookups, RID Lookups (heaps), scan residual predicates |
+| **Indexes & Lookups** | High-impact missing indexes with ready-to-run DDL (supports ONLINE, MAXDOP, DATA_COMPRESSION, SORT_IN_TEMPDB), Key Lookups, RID Lookups (heaps), scan residual predicates |
 | **Parallelism** | Parallel thread skew (single thread doing >80% work), ineffective parallelism, serial plan inhibit reasons, DOP tracking |
-| **Joins & Filters** | High-execution nested loops (seeking hash/merge join replacement), many-to-many merge join worktables, late filter placement |
+| **Joins & Filters** | Cartesian product & unconditional joins with combinatorial row explosion (Rule 40), high-execution nested loops, many-to-many merge join worktables, late filter placement |
 | **Functions & UDFs** | T-SQL scalar UDF execution in query paths, CLR scalar functions, UDF CPU and elapsed time attribution |
 | **Parameter Sniffing** | Compiled vs runtime parameter mismatch, OPTIMIZE FOR UNKNOWN, atypical parameter distribution |
 | **Anti-Patterns** | Leading wildcards (`LIKE '%val'`), non-SARGable predicates, implicit conversions preventing seek plans, NOT IN with nullable columns |
@@ -194,6 +194,12 @@ planview analyze slow_query.sqlplan
 # Clean, formatted text report
 planview analyze slow_query.sqlplan --output text
 
+# GitHub-Flavored Markdown summary table (ideal for PR comments & issue reports)
+planview analyze slow_query.sqlplan --output markdown
+
+# Self-contained HTML interactive report
+planview analyze slow_query.sqlplan --output html
+
 # Focused summary: warnings and missing indexes only
 planview analyze slow_query.sqlplan --output text --warnings-only
 ```
@@ -208,6 +214,8 @@ planview repl
 [plan slow_query]> warnings --severity critical
 [plan slow_query]> operators --top 10
 [plan slow_query]> missing-indexes --json
+[plan slow_query]> markdown
+```
 [plan slow_query]> close
 ```
 
