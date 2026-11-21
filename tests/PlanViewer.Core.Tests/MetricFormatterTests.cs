@@ -147,4 +147,35 @@ public class MetricFormatterTests
                 MetricFormatter.FormatDuration(ms, Invariant),
                 MetricFormatter.FormatDuration((double)ms, Invariant));
     }
+
+    [Theory]
+    [InlineData(4000, 1000, 4, "4.0x CPU scaling (DOP 4)")]
+    [InlineData(3500, 1000, 4, "3.5x CPU scaling (DOP 4)")]
+    [InlineData(200, 1000, 1, "20% CPU active (80% wait/blocking)")]
+    [InlineData(800, 1000, 1, "80% CPU active")]
+    [InlineData(0, 0, 1, "0ms")]
+    public void FormatCpuEfficiency_ComputesScalingAndWaiting(long cpu, long elapsed, int dop, string expected)
+    {
+        Assert.Equal(expected, MetricFormatter.FormatCpuEfficiency(cpu, elapsed, dop, Invariant));
+    }
+
+    [Theory]
+    [InlineData(0, 100, "0 reads")]
+    [InlineData(500, 0, "500 reads (0 rows returned)")]
+    [InlineData(1000, 100, "10 reads/row")]
+    [InlineData(15, 10, "1.5 reads/row")]
+    [InlineData(100000, 1, "100,000 reads/row")]
+    public void FormatIoDensity_ComputesReadsPerRow(long reads, long rows, string expected)
+    {
+        Assert.Equal(expected, MetricFormatter.FormatIoDensity(reads, rows, Invariant));
+    }
+
+    [Theory]
+    [InlineData(0, 0, "No memory grant")]
+    [InlineData(100000, 10000, "10% used (90% wasted)")]
+    [InlineData(50000, 45000, "90% used")]
+    public void FormatMemoryUtilization_ComputesUsageAndWaste(long granted, long used, string expected)
+    {
+        Assert.Equal(expected, MetricFormatter.FormatMemoryUtilization(granted, used, Invariant));
+    }
 }

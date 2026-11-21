@@ -86,4 +86,72 @@ public static class MetricFormatter
         var seconds = (ms % 60_000 / 1000).ToString("N0", provider);
         return $"{minutes}m {seconds}s";
     }
+
+    /// <summary>
+    /// Analyzes CPU time vs elapsed time ratio to quantify parallel scaling or thread wait/blocking.
+    /// Under DOP > 1, ratio > 1.0 indicates parallel speedup.
+    /// Ratio &lt; 1.0 indicates time spent waiting on external resources, locks, or I/O.
+    /// </summary>
+    public static string FormatCpuEfficiency(long cpuTimeMs, long elapsedTimeMs, int dop = 1, IFormatProvider? provider = null)
+    {
+        provider ??= CultureInfo.InvariantCulture;
+
+        if (elapsedTimeMs <= 0)
+            return cpuTimeMs > 0 ? "100% CPU active" : "0ms";
+
+        var ratio = (double)cpuTimeMs / elapsedTimeMs;
+
+        if (ratio >= 1.05)
+        {
+            var dopNote = dop > 1 ? $" (DOP {dop})" : "";
+            return $"{ratio.ToString("F1", provider)}x CPU scaling{dopNote}";
+        }
+
+        var activePct = Math.Min(100.0, Math.Max(0.0, ratio * 100.0));
+        var waitPct = 100.0 - activePct;
+
+        if (waitPct >= 50.0)
+            return $"{activePct.ToString("F0", provider)}% CPU active ({waitPct.ToString("F0", provider)}% wait/blocking)";
+
+        return $"{activePct.ToString("F0", provider)}% CPU active";
+    }
+
+    /// <summary>
+    /// Formats logical reads per returned row to highlight index seek efficiency vs scanning/lookup overhead.
+    /// </summary>
+    public static string FormatIoDensity(long logicalReads, long actualRows, IFormatProvider? provider = null)
+    {
+        provider ??= CultureInfo.InvariantCulture;
+
+        if (logicalReads <= 0)
+            return "0 reads";
+
+        if (actualRows <= 0)
+            return $"{logicalReads.ToString("N0", provider)} reads (0 rows returned)";
+
+        var readsPerRow = (double)logicalReads / actualRows;
+        if (readsPerRow >= 10.0)
+            return $"{readsPerRow.ToString("N0", provider)} reads/row";
+
+        return $"{readsPerRow.ToString("F1", provider)} reads/row";
+    }
+
+    /// <summary>
+    /// Formats memory grant utilization percentage to call out oversized or wasted memory allocations.
+    /// </summary>
+    public static string FormatMemoryUtilization(long grantedKb, long usedKb, IFormatProvider? provider = null)
+    {
+        provider ??= CultureInfo.InvariantCulture;
+
+        if (grantedKb <= 0)
+            return "No memory grant";
+
+        var pct = Math.Min(100.0, Math.Max(0.0, (double)usedKb / grantedKb * 100.0));
+        var wastePct = 100.0 - pct;
+
+        if (wastePct >= 50.0 && grantedKb >= 1024)
+            return $"{pct.ToString("F0", provider)}% used ({wastePct.ToString("F0", provider)}% wasted)";
+
+        return $"{pct.ToString("F0", provider)}% used";
+    }
 }
