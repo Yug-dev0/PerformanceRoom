@@ -242,4 +242,88 @@ public static class DdlScripter
         // raw catalog names, never pre-bracketed ones.
         return "[" + name.Replace("]", "]]") + "]";
     }
+
+    /// <summary>
+    /// Generates a CREATE NONCLUSTERED INDEX statement for a missing index finding.
+    /// </summary>
+    public static string GenerateMissingIndexScript(
+        Models.MissingIndex missingIndex,
+        CreateIndexScriptOptions? options = null)
+    {
+        return GenerateMissingIndexScript(
+            missingIndex.Schema,
+            missingIndex.Table,
+            missingIndex.EqualityColumns,
+            missingIndex.InequalityColumns,
+            missingIndex.IncludeColumns,
+            options);
+    }
+
+    /// <summary>
+    /// Generates an enterprise-grade CREATE NONCLUSTERED INDEX statement with options
+    /// such as ONLINE = ON, MAXDOP, and DATA_COMPRESSION.
+    /// </summary>
+    public static string GenerateMissingIndexScript(
+        string schema,
+        string table,
+        IReadOnlyList<string> equalityColumns,
+        IReadOnlyList<string> inequalityColumns,
+        IReadOnlyList<string> includeColumns,
+        CreateIndexScriptOptions? options = null)
+    {
+        options ??= new CreateIndexScriptOptions();
+        var keyCols = equalityColumns.Concat(inequalityColumns).ToList();
+        if (keyCols.Count == 0) return string.Empty;
+
+        var sb = new StringBuilder();
+        var prefix = string.IsNullOrWhiteSpace(options.IndexNamePrefix) ? "" : $"{options.IndexNamePrefix}_";
+        var colSuffix = string.Join("_", keyCols.Take(3).Select(c => c.Replace(" ", "")));
+        var indexName = $"{prefix}{table}_{colSuffix}";
+
+        var schemaPart = string.IsNullOrWhiteSpace(schema) ? "" : $"{BracketName(schema)}.";
+        var targetTable = $"{schemaPart}{BracketName(table)}";
+
+        sb.Append($"CREATE NONCLUSTERED INDEX {BracketName(indexName)}");
+        sb.AppendLine($"\nON {targetTable} ({string.Join(", ", keyCols.Select(BracketName))})");
+
+        if (includeColumns.Count > 0)
+        {
+            sb.AppendLine($"INCLUDE ({string.Join(", ", includeColumns.Select(BracketName))})");
+        }
+
+        var withOptions = new List<string>();
+        if (options.Online)
+            withOptions.Add("ONLINE = ON");
+        if (options.SortInTempDb)
+            withOptions.Add("SORT_IN_TEMPDB = ON");
+        if (options.DropExisting)
+            withOptions.Add("DROP_EXISTING = ON");
+        if (options.MaxDop.HasValue && options.MaxDop.Value > 0)
+            withOptions.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"MAXDOP = {options.MaxDop.Value}"));
+        if (options.FillFactor.HasValue && options.FillFactor.Value > 0 && options.FillFactor.Value <= 100)
+            withOptions.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"FILLFACTOR = {options.FillFactor.Value}"));
+        if (!string.IsNullOrWhiteSpace(options.DataCompression) && !string.Equals(options.DataCompression, "NONE", StringComparison.OrdinalIgnoreCase))
+            withOptions.Add($"DATA_COMPRESSION = {options.DataCompression.ToUpperInvariant()}");
+
+        if (withOptions.Count > 0)
+        {
+            sb.Append($"\nWITH ({string.Join(", ", withOptions)})");
+        }
+
+        sb.Append(';');
+        return sb.ToString();
+    }
 }
+
+/// <summary>
+/// Options for configuring generated CREATE INDEX statements.
+/// </summary>
+public record CreateIndexScriptOptions(
+    bool Online = false,
+    int? MaxDop = null,
+    bool DropExisting = false,
+    string? DataCompression = null,
+    bool SortInTempDb = false,
+    int? FillFactor = null,
+    string IndexNamePrefix = "");
+

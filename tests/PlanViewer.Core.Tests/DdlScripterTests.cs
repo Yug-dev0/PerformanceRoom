@@ -145,4 +145,42 @@ public class DdlScripterTests
 
         Assert.Contains("[Total] AS ([A] + [B])", sql);
     }
+
+    [Fact]
+    public void GenerateMissingIndexScript_DefaultOptions_EmitsStandardDdl()
+    {
+        var script = DdlScripter.GenerateMissingIndexScript(
+            schema: "Sales",
+            table: "Orders",
+            equalityColumns: new[] { "CustomerID", "OrderDate" },
+            inequalityColumns: new[] { "TotalAmount" },
+            includeColumns: new[] { "ShippingAddress", "Status" });
+
+        Assert.Contains("CREATE NONCLUSTERED INDEX [Orders_CustomerID_OrderDate_TotalAmount]", script);
+        Assert.Contains("ON [Sales].[Orders] ([CustomerID], [OrderDate], [TotalAmount])", script);
+        Assert.Contains("INCLUDE ([ShippingAddress], [Status])", script);
+        Assert.EndsWith(";", script);
+    }
+
+    [Fact]
+    public void GenerateMissingIndexScript_WithEnterpriseOptions_EmitsOnlineMaxdopAndCompression()
+    {
+        var options = new CreateIndexScriptOptions(
+            Online: true,
+            MaxDop: 4,
+            DataCompression: "PAGE",
+            SortInTempDb: true,
+            IndexNamePrefix: "IX");
+
+        var script = DdlScripter.GenerateMissingIndexScript(
+            schema: "dbo",
+            table: "Invoices",
+            equalityColumns: new[] { "InvoiceId" },
+            inequalityColumns: Array.Empty<string>(),
+            includeColumns: new[] { "Amount" },
+            options: options);
+
+        Assert.Contains("CREATE NONCLUSTERED INDEX [IX_Invoices_InvoiceId]", script);
+        Assert.Contains("WITH (ONLINE = ON, SORT_IN_TEMPDB = ON, MAXDOP = 4, DATA_COMPRESSION = PAGE);", script);
+    }
 }
