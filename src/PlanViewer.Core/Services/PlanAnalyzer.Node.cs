@@ -48,6 +48,7 @@ public static partial class PlanAnalyzer
         Rule28_RowCountSpool(node, stmt, cfg);
         Rule29_ImplicitConversionSeek(node, stmt, cfg);
         Rule35_ExpensiveOperator(node, stmt, cfg);
+        Rule40_CartesianJoin(node, stmt, cfg);
 
         /* #440: an operator warning's origin is the operator it is hanging off, so it is stamped
            here rather than at each of the 26 places above that add one. Same reasoning as the
@@ -1006,6 +1007,65 @@ public static partial class PlanAnalyzer
                     MaxBenefitPercent = Math.Round(Math.Min(100.0, pct), 1)
                 });
             }
+        }
+    }
+
+    private static void Rule40_CartesianJoin(PlanNode node, PlanStatement stmt, AnalyzerConfig cfg)
+    {
+        // Rule 40: Cartesian Product / Unconditional Join
+        // Detects joins (Nested Loops, Hash Match, Merge Join) that execute without a join predicate,
+        // resulting in M x N row multiplication.
+        if (cfg.IsRuleDisabled(40) || node.Children.Count < 2)
+            return;
+
+        var isJoin = node.PhysicalOp is "Nested Loops" or "Hash Match" or "Merge Join"
+            || node.LogicalOp.Contains("Join", StringComparison.OrdinalIgnoreCase);
+
+        if (!isJoin)
+            return;
+
+        var hasSqlNoJoinWarn = node.Warnings.Any(w => w.WarningType == "No Join Predicate");
+        var hasPredicate = !string.IsNullOrEmpty(node.Predicate) || !string.IsNullOrEmpty(node.SeekPredicates);
+
+        var isCrossJoin = node.LogicalOp.Contains("Cross", StringComparison.OrdinalIgnoreCase) ||
+            (!hasPredicate && (node.PhysicalOp == "Nested Loops" || node.LogicalOp.Contains("Inner", StringComparison.OrdinalIgnoreCase)));
+
+        if (!hasSqlNoJoinWarn && !isCrossJoin)
+            return;
+
+        var child1 = node.Children[0];
+        var child2 = node.Children[1];
+        var rows1 = child1.HasActualStats ? child1.ActualRows : child1.EstimateRows;
+        var rows2 = child2.HasActualStats ? child2.ActualRows : child2.EstimateRows;
+        var outputRows = node.HasActualStats ? node.ActualRows : node.EstimateRows;
+
+        if (rows1 <= 1 || rows2 <= 1)
+            return;
+
+        var multiplication = rows1 * rows2;
+        var isSevere = outputRows > 10000 || multiplication > 10000;
+        var severity = isSevere ? PlanWarningSeverity.Critical : PlanWarningSeverity.Warning;
+
+        var msg = Invariant($"Cartesian product on {node.PhysicalOp} ({node.LogicalOp}). Inputs of {rows1:N0} rows and {rows2:N0} rows produce {outputRows:N0} output rows without a join condition. This causes an M x N combinatorial row explosion.");
+
+        var existing = node.Warnings.FirstOrDefault(w => w.WarningType == "No Join Predicate");
+        if (existing != null)
+        {
+            existing.RuleNumber = 40;
+            existing.Message = msg;
+            existing.Severity = severity;
+            existing.ActionableFix = "Add a join condition (ON clause) matching key columns between the tables to filter related rows instead of producing all pairs.";
+        }
+        else
+        {
+            node.Warnings.Add(new PlanWarning
+            {
+                RuleNumber = 40,
+                WarningType = "Cartesian Product",
+                Message = msg,
+                Severity = severity,
+                ActionableFix = "Add a join condition (ON clause) matching key columns between the tables to filter related rows instead of producing all pairs."
+            });
         }
     }
 }

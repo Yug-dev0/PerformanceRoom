@@ -1873,4 +1873,92 @@ public class PlanAnalyzerTests
     }
 
     #endregion
+
+    #region Rule 40: Cartesian Product / Unconditional Join
+
+    [Fact]
+    public void Rule40_CartesianJoin_DetectedWhenJoinHasNoPredicateAndLargeInputs()
+    {
+        var joinNode = new PlanNode
+        {
+            NodeId = 1,
+            PhysicalOp = "Nested Loops",
+            LogicalOp = "Inner Join",
+            EstimateRows = 1_000_000,
+            Children =
+            {
+                new PlanNode { NodeId = 2, PhysicalOp = "Clustered Index Scan", LogicalOp = "Clustered Index Scan", EstimateRows = 1_000 },
+                new PlanNode { NodeId = 3, PhysicalOp = "Clustered Index Scan", LogicalOp = "Clustered Index Scan", EstimateRows = 1_000 }
+            }
+        };
+        joinNode.Children[0].Parent = joinNode;
+        joinNode.Children[1].Parent = joinNode;
+
+        var stmt = new PlanStatement { RootNode = joinNode };
+        var plan = BuildSyntheticPlan(stmt);
+
+        PlanAnalyzer.Analyze(plan);
+
+        var warning = Assert.Single(joinNode.Warnings, w => w.WarningType == "Cartesian Product");
+        Assert.Equal(40, warning.RuleNumber);
+        Assert.Equal(PlanWarningSeverity.Critical, warning.Severity);
+        Assert.Contains("Cartesian product on Nested Loops", warning.Message);
+        Assert.Contains("1,000 rows and 1,000 rows", warning.Message);
+        Assert.NotNull(warning.ActionableFix);
+    }
+
+    [Fact]
+    public void Rule40_CartesianJoin_SuppressedWhenEitherChildHasSingleRow()
+    {
+        var joinNode = new PlanNode
+        {
+            NodeId = 1,
+            PhysicalOp = "Nested Loops",
+            LogicalOp = "Cross Join",
+            EstimateRows = 100,
+            Children =
+            {
+                new PlanNode { NodeId = 2, PhysicalOp = "Compute Scalar", LogicalOp = "Compute Scalar", EstimateRows = 1 },
+                new PlanNode { NodeId = 3, PhysicalOp = "Index Scan", LogicalOp = "Index Scan", EstimateRows = 100 }
+            }
+        };
+        joinNode.Children[0].Parent = joinNode;
+        joinNode.Children[1].Parent = joinNode;
+
+        var stmt = new PlanStatement { RootNode = joinNode };
+        var plan = BuildSyntheticPlan(stmt);
+
+        PlanAnalyzer.Analyze(plan);
+
+        Assert.DoesNotContain(joinNode.Warnings, w => w.WarningType == "Cartesian Product");
+    }
+
+    [Fact]
+    public void Rule40_CartesianJoin_RespectsDisabledRuleConfig()
+    {
+        var joinNode = new PlanNode
+        {
+            NodeId = 1,
+            PhysicalOp = "Nested Loops",
+            LogicalOp = "Inner Join",
+            EstimateRows = 50_000,
+            Children =
+            {
+                new PlanNode { NodeId = 2, PhysicalOp = "Clustered Index Scan", LogicalOp = "Clustered Index Scan", EstimateRows = 500 },
+                new PlanNode { NodeId = 3, PhysicalOp = "Clustered Index Scan", LogicalOp = "Clustered Index Scan", EstimateRows = 100 }
+            }
+        };
+        joinNode.Children[0].Parent = joinNode;
+        joinNode.Children[1].Parent = joinNode;
+
+        var stmt = new PlanStatement { RootNode = joinNode };
+        var plan = BuildSyntheticPlan(stmt);
+
+        var config = new AnalyzerConfig { Rules = new RulesConfig { Disabled = new List<int> { 40 } } };
+        PlanAnalyzer.Analyze(plan, config);
+
+        Assert.DoesNotContain(joinNode.Warnings, w => w.WarningType == "Cartesian Product");
+    }
+
+    #endregion
 }
