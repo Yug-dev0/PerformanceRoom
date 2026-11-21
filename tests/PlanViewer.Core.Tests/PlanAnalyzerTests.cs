@@ -190,6 +190,25 @@ public class PlanAnalyzerTests
         Assert.Contains(warnings, w => w.Message.Contains("8,042,005"));
     }
 
+    [Fact]
+    public void WarningMessages_RenderCultureInvariantNumbers_UnderNonUsCulture()
+    {
+        var prevCulture = Thread.CurrentThread.CurrentCulture;
+        try
+        {
+            Thread.CurrentThread.CurrentCulture = new System.Globalization.CultureInfo("hi-IN");
+            var plan = PlanTestHelper.LoadAndAnalyze("eager_index_spool_plan.sqlplan");
+            var warnings = PlanTestHelper.WarningsOfType(plan, "Parallel Skew");
+
+            Assert.NotEmpty(warnings);
+            Assert.Contains(warnings, w => w.Message.Contains("8,042,005"));
+        }
+        finally
+        {
+            Thread.CurrentThread.CurrentCulture = prevCulture;
+        }
+    }
+
     // ---------------------------------------------------------------
     // Rule 9a: Excessive Memory Grant
     // ---------------------------------------------------------------

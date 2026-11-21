@@ -164,5 +164,9 @@ public static partial class PlanAnalyzer
 
     private record ScanImpact(double CostPct, double ElapsedPct, string? Summary);
 
-
+    /// <summary>
+    /// Formats an interpolated string using CultureInfo.InvariantCulture so warning messages
+    /// render consistently regardless of machine or thread locale.
+    /// </summary>
+    private static string Invariant(FormattableString formattable) => FormattableString.Invariant(formattable);
 }

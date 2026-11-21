@@ -73,9 +73,9 @@ public static class BenefitScorer
 
             var msg = new System.Text.StringBuilder();
             msg.Append(wait.WaitType);
-            msg.Append(" Observed ").Append(wait.WaitTimeMs.ToString("N0")).Append(" ms");
+            msg.Append(" Observed ").Append(wait.WaitTimeMs.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)).Append(" ms");
             if (wait.WaitCount > 0)
-                msg.Append(" across ").Append(wait.WaitCount.ToString("N0")).Append(" wait").Append(wait.WaitCount == 1 ? "" : "s");
+                msg.Append(" across ").Append(wait.WaitCount.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)).Append(" wait").Append(wait.WaitCount == 1 ? "" : "s");
             msg.Append('.');
 
             if (WaitStatsConfig.ShowAverageWaitTime(wait.WaitType) && wait.WaitCount > 0)
@@ -106,10 +106,10 @@ public static class BenefitScorer
 
     private static string FormatLatency(double ms)
     {
-        if (ms >= 1000) return $"{ms / 1000:N2} s";
-        if (ms >= 10) return $"{ms:N0} ms";
-        if (ms >= 1) return $"{ms:N1} ms";
-        return $"{ms * 1000:N0} µs";
+        if (ms >= 1000) return FormattableString.Invariant($"{ms / 1000:N2} s");
+        if (ms >= 10) return FormattableString.Invariant($"{ms:N0} ms");
+        if (ms >= 1) return FormattableString.Invariant($"{ms:N1} ms");
+        return FormattableString.Invariant($"{ms * 1000:N0} µs");
     }
 
     private static void ScoreStatementWarnings(PlanStatement stmt)

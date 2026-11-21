@@ -97,4 +97,6 @@ public static partial class ShowPlanParser
         return long.TryParse(value, System.Globalization.NumberStyles.Integer,
             System.Globalization.CultureInfo.InvariantCulture, out var result) ? result : 0;
     }
+
+    private static string Invariant(FormattableString formattable) => FormattableString.Invariant(formattable);
 }

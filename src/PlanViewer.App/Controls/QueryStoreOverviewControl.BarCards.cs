@@ -363,10 +363,10 @@ public partial class QueryStoreOverviewControl : UserControl
     private static string FormatCount(double value)
     {
         if (value < 100_000) return FormatMagnitude(value);
-        if (value < 1_000_000) return (value / 1_000).ToString("N0") + "K";
-        if (value < 1_000_000_000) return (value / 1_000_000).ToString("0.#") + "M";
-        if (value < 1_000_000_000_000) return (value / 1_000_000_000).ToString("0.#") + "B";
-        return (value / 1_000_000_000_000).ToString("0.#") + "T";
+        if (value < 1_000_000) return (value / 1_000).ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + "K";
+        if (value < 1_000_000_000) return (value / 1_000_000).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "M";
+        if (value < 1_000_000_000_000) return (value / 1_000_000_000).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "B";
+        return (value / 1_000_000_000_000).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "T";
     }
 
     /// <summary>
@@ -377,8 +377,8 @@ public partial class QueryStoreOverviewControl : UserControl
     private static string FormatMegabytes(double mb)
     {
         if (mb < 1024) return FormatMagnitude(mb) + " MB";
-        if (mb < 1024 * 1024) return (mb / 1024).ToString("0.#") + " GB";
-        return (mb / (1024.0 * 1024.0)).ToString("0.#") + " TB";
+        if (mb < 1024 * 1024) return (mb / 1024).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " GB";
+        return (mb / (1024.0 * 1024.0)).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " TB";
     }
 
     /// <summary>
@@ -392,11 +392,11 @@ public partial class QueryStoreOverviewControl : UserControl
     private static string FormatMagnitude(double value)
     {
         if (value <= 0) return "0";
-        if (value == Math.Floor(value)) return value.ToString("N0");
+        if (value == Math.Floor(value)) return value.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
         if (value < 0.01) return "<0.01";
-        if (value < 1) return value.ToString("N2");
-        if (value < 10) return value.ToString("N1");
-        return value.ToString("N0");
+        if (value < 1) return value.ToString("N2", System.Globalization.CultureInfo.InvariantCulture);
+        if (value < 10) return value.ToString("N1", System.Globalization.CultureInfo.InvariantCulture);
+        return value.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     private static double GetMetricValue(DatabaseMetrics m, int metricIndex, bool showAverages)
