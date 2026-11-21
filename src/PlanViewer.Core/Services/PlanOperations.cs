@@ -574,6 +574,27 @@ public sealed class PlanOperations
             session.Plan, session.Source, capturedQueryText: session.QueryText);
     }
 
+    public string GetMarkdown(string sessionId) =>
+        GetMarkdown(sessionId, CancellationToken.None);
+
+    internal string GetMarkdown(
+        string sessionId,
+        CancellationToken cancellationToken) =>
+        GetMarkdown(GetRequiredSession(sessionId), cancellationToken);
+
+    public string GetMarkdown(PlanSession session) =>
+        GetMarkdown(session, CancellationToken.None);
+
+    internal string GetMarkdown(
+        PlanSession session,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        using var querySlot = AcquireQuerySlot(cancellationToken);
+        var analysis = GetAnalysisForRequest(session, cancellationToken);
+        return MarkdownExporter.Export(analysis);
+    }
+
     private sealed class NoopDisposable : IDisposable
     {
         internal static NoopDisposable Instance { get; } = new();

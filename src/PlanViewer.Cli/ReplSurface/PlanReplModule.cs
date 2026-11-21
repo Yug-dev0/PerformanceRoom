@@ -71,6 +71,13 @@ public sealed class PlanReplModule(IPlanCatalog catalog, PlanOperations operatio
                         .WithDescription("List missing-index suggestions")
                         .ReadOnly();
 
+                    scope.Map(
+                            "markdown",
+                            (string id, CancellationToken cancellationToken) =>
+                                Execute(() => operations.GetMarkdown(id, cancellationToken)))
+                        .WithDescription("Export or display plan analysis in Markdown format")
+                        .ReadOnly();
+
                     scope.Map("close", (string id) => Close(id))
                         .WithDescription("Close this in-memory plan session");
                 },
