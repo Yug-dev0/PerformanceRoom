@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -18,34 +19,44 @@ public class WarningCharacterizationTests
     [Fact]
     public void AllPlans_WarningDigest_MatchesBaseline()
     {
-        var plansDir = Path.Combine(AppContext.BaseDirectory, "Plans");
-        var files = Directory.GetFiles(plansDir, "*.sqlplan")
-            .OrderBy(Path.GetFileName, StringComparer.Ordinal);
-
-        var sb = new StringBuilder();
-        foreach (var file in files)
+        var prevCulture = CultureInfo.CurrentCulture;
+        try
         {
-            var name = Path.GetFileName(file);
-            sb.Append("### ").Append(name).Append('\n');
-            var plan = PlanTestHelper.LoadAndAnalyze(name);
-            foreach (var w in PlanTestHelper.AllWarnings(plan))
+            CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+
+            var plansDir = Path.Combine(AppContext.BaseDirectory, "Plans");
+            var files = Directory.GetFiles(plansDir, "*.sqlplan")
+                .OrderBy(Path.GetFileName, StringComparer.Ordinal);
+
+            var sb = new StringBuilder();
+            foreach (var file in files)
             {
-                var msg = (w.Message ?? string.Empty).Replace("\r\n", "\n").Replace("\n", "\\n");
-                sb.Append(w.WarningType).Append(" | ").Append(w.Severity).Append(" | ").Append(msg).Append('\n');
+                var name = Path.GetFileName(file);
+                sb.Append("### ").Append(name).Append('\n');
+                var plan = PlanTestHelper.LoadAndAnalyze(name);
+                foreach (var w in PlanTestHelper.AllWarnings(plan))
+                {
+                    var msg = (w.Message ?? string.Empty).Replace("\r\n", "\n").Replace("\n", "\\n");
+                    sb.Append(w.WarningType).Append(" | ").Append(w.Severity).Append(" | ").Append(msg).Append('\n');
+                }
+                sb.Append('\n');
             }
-            sb.Append('\n');
-        }
-        var actual = sb.ToString().Replace("\r\n", "\n");
+            var actual = sb.ToString().Replace("\r\n", "\n");
 
-        var baselinePath = Path.Combine(ProjectDir(), "WarningBaseline.txt");
-        if (!File.Exists(baselinePath))
+            var baselinePath = Path.Combine(ProjectDir(), "WarningBaseline.txt");
+            if (!File.Exists(baselinePath))
+            {
+                File.WriteAllText(baselinePath, actual);
+                return; // first run records the baseline
+            }
+
+            var expected = File.ReadAllText(baselinePath).Replace("\r\n", "\n");
+            Assert.Equal(expected, actual);
+        }
+        finally
         {
-            File.WriteAllText(baselinePath, actual);
-            return; // first run records the baseline
+            CultureInfo.CurrentCulture = prevCulture;
         }
-
-        var expected = File.ReadAllText(baselinePath).Replace("\r\n", "\n");
-        Assert.Equal(expected, actual);
     }
 
     private static string ProjectDir()
