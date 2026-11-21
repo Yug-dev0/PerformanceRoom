@@ -1961,4 +1961,81 @@ public class PlanAnalyzerTests
     }
 
     #endregion
+
+    #region Rule 41: Multi-Level Recursive TempDB Spill
+
+    [Fact]
+    public void Rule41_MultiLevelSpill_DetectedWhenSpillLevelIsTwoOrGreater()
+    {
+        var sortNode = new PlanNode
+        {
+            NodeId = 1,
+            PhysicalOp = "Sort",
+            LogicalOp = "Sort",
+            Warnings =
+            {
+                new PlanWarning
+                {
+                    WarningType = "Sort Spill",
+                    Message = "Sort spill level 2, 8 thread(s)",
+                    Severity = PlanWarningSeverity.Warning,
+                    SpillDetails = new SpillDetail
+                    {
+                        SpillType = "Sort",
+                        SpillLevel = 2,
+                        SpilledThreads = 8,
+                        WritesToTempDb = 250_000
+                    }
+                }
+            }
+        };
+
+        var stmt = new PlanStatement { RootNode = sortNode };
+        var plan = BuildSyntheticPlan(stmt);
+
+        PlanAnalyzer.Analyze(plan);
+
+        var warning = Assert.Single(sortNode.Warnings, w => w.WarningType == "Sort Spill");
+        Assert.Equal(PlanWarningSeverity.Critical, warning.Severity);
+        Assert.NotNull(warning.ActionableFix);
+        Assert.Contains("Increase memory grant", warning.ActionableFix);
+    }
+
+    [Fact]
+    public void Rule41_MultiLevelSpill_IgnoredForSingleLevelSpill()
+    {
+        var hashNode = new PlanNode
+        {
+            NodeId = 1,
+            PhysicalOp = "Hash Match",
+            LogicalOp = "Inner Join",
+            Warnings =
+            {
+                new PlanWarning
+                {
+                    WarningType = "Hash Spill",
+                    Message = "Hash spill level 1, 1 thread(s)",
+                    Severity = PlanWarningSeverity.Warning,
+                    SpillDetails = new SpillDetail
+                    {
+                        SpillType = "Hash",
+                        SpillLevel = 1,
+                        SpilledThreads = 1,
+                        WritesToTempDb = 500
+                    }
+                }
+            }
+        };
+
+        var stmt = new PlanStatement { RootNode = hashNode };
+        var plan = BuildSyntheticPlan(stmt);
+
+        PlanAnalyzer.Analyze(plan);
+
+        var warning = Assert.Single(hashNode.Warnings, w => w.WarningType == "Hash Spill");
+        Assert.Equal(PlanWarningSeverity.Warning, warning.Severity);
+        Assert.Null(warning.ActionableFix);
+    }
+
+    #endregion
 }

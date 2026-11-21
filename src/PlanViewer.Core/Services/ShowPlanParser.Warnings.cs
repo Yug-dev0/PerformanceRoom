@@ -147,6 +147,9 @@ public static partial class ShowPlanParser
             spillThreads = spillToTempDbEl.Attribute("SpilledThreadCount")?.Value ?? "?";
         }
 
+        var parsedLvl = int.TryParse(spillLevel, out var sl) ? sl : 1;
+        var parsedThreads = int.TryParse(spillThreads, out var st) ? st : 1;
+
         // Sort spill details — merged with SpillToTempDb level/thread info
         foreach (var sortSpillEl in warningsEl.Elements(Ns + "SortSpillDetails"))
         {
@@ -163,6 +166,8 @@ public static partial class ShowPlanParser
                 SpillDetails = new SpillDetail
                 {
                     SpillType = "Sort",
+                    SpillLevel = parsedLvl,
+                    SpilledThreads = parsedThreads,
                     GrantedMemoryKB = granted,
                     UsedMemoryKB = used,
                     WritesToTempDb = writes,
@@ -187,6 +192,8 @@ public static partial class ShowPlanParser
                 SpillDetails = new SpillDetail
                 {
                     SpillType = "Hash",
+                    SpillLevel = parsedLvl,
+                    SpilledThreads = parsedThreads,
                     GrantedMemoryKB = granted,
                     UsedMemoryKB = used,
                     WritesToTempDb = writes,

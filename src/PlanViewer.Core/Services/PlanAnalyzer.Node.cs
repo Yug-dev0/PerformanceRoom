@@ -49,6 +49,7 @@ public static partial class PlanAnalyzer
         Rule29_ImplicitConversionSeek(node, stmt, cfg);
         Rule35_ExpensiveOperator(node, stmt, cfg);
         Rule40_CartesianJoin(node, stmt, cfg);
+        Rule41_MultiLevelSpill(node, stmt, cfg);
 
         /* #440: an operator warning's origin is the operator it is hanging off, so it is stamped
            here rather than at each of the 26 places above that add one. Same reasoning as the
@@ -1024,13 +1025,26 @@ public static partial class PlanAnalyzer
         if (!isJoin)
             return;
 
-        var hasSqlNoJoinWarn = node.Warnings.Any(w => w.WarningType == "No Join Predicate");
         var hasPredicate = !string.IsNullOrEmpty(node.Predicate) || !string.IsNullOrEmpty(node.SeekPredicates);
+        var hasOuterRefs = !string.IsNullOrEmpty(node.OuterReferences);
 
         var isCrossJoin = node.LogicalOp.Contains("Cross", StringComparison.OrdinalIgnoreCase) ||
-            (!hasPredicate && (node.PhysicalOp == "Nested Loops" || node.LogicalOp.Contains("Inner", StringComparison.OrdinalIgnoreCase)));
+            (node.PhysicalOp == "Nested Loops"
+             && !hasPredicate
+             && !hasOuterRefs
+             && string.IsNullOrEmpty(node.Children.ElementAtOrDefault(1)?.SeekPredicates)
+             && node.LogicalOp.Contains("Inner", StringComparison.OrdinalIgnoreCase));
 
-        if (!hasSqlNoJoinWarn && !isCrossJoin)
+        if (!isCrossJoin)
+            return;
+
+        // Correlated nested loops pass join conditions into the inner child via outer references
+        if (hasOuterRefs)
+            return;
+
+        // Joins feeding into an index seek or spool evaluate their join condition on the seek/spool lookup
+        if (node.Children.Any(c => c.PhysicalOp.Contains("Spool", StringComparison.OrdinalIgnoreCase) ||
+                                   c.PhysicalOp.Contains("Seek", StringComparison.OrdinalIgnoreCase)))
             return;
 
         var child1 = node.Children[0];
@@ -1048,24 +1062,32 @@ public static partial class PlanAnalyzer
 
         var msg = Invariant($"Cartesian product on {node.PhysicalOp} ({node.LogicalOp}). Inputs of {rows1:N0} rows and {rows2:N0} rows produce {outputRows:N0} output rows without a join condition. This causes an M x N combinatorial row explosion.");
 
-        var existing = node.Warnings.FirstOrDefault(w => w.WarningType == "No Join Predicate");
-        if (existing != null)
+        node.Warnings.Add(new PlanWarning
         {
-            existing.RuleNumber = 40;
-            existing.Message = msg;
-            existing.Severity = severity;
-            existing.ActionableFix = "Add a join condition (ON clause) matching key columns between the tables to filter related rows instead of producing all pairs.";
-        }
-        else
+            RuleNumber = 40,
+            WarningType = "Cartesian Product",
+            Message = msg,
+            Severity = severity,
+            ActionableFix = "Add a join condition (ON clause) matching key columns between the tables to filter related rows instead of producing all pairs."
+        });
+    }
+
+    private static void Rule41_MultiLevelSpill(PlanNode node, PlanStatement stmt, AnalyzerConfig cfg)
+    {
+        // Rule 41: Multi-Level Recursive TempDB Spill
+        // When SQL Server runs out of grant memory during Hash or Sort operations, it spills to TempDB.
+        // A multi-level spill (level >= 2) indicates recursive spilling where partitions must be repeatedly
+        // re-partitioned and re-written, causing severe I/O degradation and blocking other queries.
+        if (cfg.IsRuleDisabled(41))
+            return;
+
+        foreach (var w in node.Warnings.ToList())
         {
-            node.Warnings.Add(new PlanWarning
+            if (w.SpillDetails != null && w.SpillDetails.SpillLevel >= 2)
             {
-                RuleNumber = 40,
-                WarningType = "Cartesian Product",
-                Message = msg,
-                Severity = severity,
-                ActionableFix = "Add a join condition (ON clause) matching key columns between the tables to filter related rows instead of producing all pairs."
-            });
+                w.Severity = PlanWarningSeverity.Critical;
+                w.ActionableFix ??= "Increase memory grant using OPTION (MIN_GRANT_PERCENT = X), adjust MAXDOP, update statistics on join/sort keys, or add indexes to avoid explicit sorting/hashing.";
+            }
         }
     }
 }

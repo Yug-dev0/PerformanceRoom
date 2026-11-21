@@ -646,6 +646,8 @@ public class PerThreadRuntimeInfo
 public class SpillDetail
 {
     public string SpillType { get; set; } = ""; // "Sort", "Hash", "Exchange"
+    public int SpillLevel { get; set; } = 1;
+    public int SpilledThreads { get; set; } = 1;
     public long GrantedMemoryKB { get; set; }
     public long UsedMemoryKB { get; set; }
     public long WritesToTempDb { get; set; }
