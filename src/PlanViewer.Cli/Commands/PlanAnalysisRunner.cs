@@ -56,7 +56,7 @@ public static class PlanAnalysisRunner
     }
 
     /// <summary>The values --output accepts.</summary>
-    public static readonly IReadOnlyList<string> OutputFormats = new[] { "json", "text", "both" };
+    public static readonly IReadOnlyList<string> OutputFormats = new[] { "json", "text", "both", "markdown", "md", "html", "all" };
 
     /// <summary>
     /// Builds the --output option for a command, so every command that takes it accepts the same
@@ -120,17 +120,30 @@ public static class PlanAnalysisRunner
                 stmt.OperatorTree = null;
         }
 
-        if (outputFormat == "json" || outputFormat == "both")
+        var textOutputLazy = new Lazy<string>(() => TextFormatter.Format(result));
+
+        if (outputFormat is "json" or "both" or "all")
         {
             var json = SerializeResult(result, jsonOptions);
             await File.WriteAllTextAsync(Path.Combine(outDir, $"{label}.analysis.json"), json);
         }
 
-        if (outputFormat == "text" || outputFormat == "both")
+        if (outputFormat is "text" or "both" or "all")
         {
             var txtPath = Path.Combine(outDir, $"{label}.analysis.txt");
-            using var writer = new StreamWriter(txtPath);
-            TextFormatter.WriteText(result, writer);
+            await File.WriteAllTextAsync(txtPath, textOutputLazy.Value);
+        }
+
+        if (outputFormat is "markdown" or "md" or "all")
+        {
+            var mdPath = Path.Combine(outDir, $"{label}.analysis.md");
+            await File.WriteAllTextAsync(mdPath, MarkdownExporter.Export(result, textOutputLazy.Value));
+        }
+
+        if (outputFormat is "html" or "all")
+        {
+            var htmlPath = Path.Combine(outDir, $"{label}.analysis.html");
+            await File.WriteAllTextAsync(htmlPath, HtmlExporter.Export(result, textOutputLazy.Value));
         }
     }
 }

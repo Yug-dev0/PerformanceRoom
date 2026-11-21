@@ -263,6 +263,16 @@ public static class AnalyzeCommand
         {
             TextFormatter.WriteText(result, Console.Out);
         }
+        else if (output is "markdown" or "md")
+        {
+            var text = TextFormatter.Format(result);
+            Console.WriteLine(MarkdownExporter.Export(result, text));
+        }
+        else if (output == "html")
+        {
+            var text = TextFormatter.Format(result);
+            Console.WriteLine(HtmlExporter.Export(result, text));
+        }
         else
         {
             var opts = compact ? CompactJsonOptions : JsonOptions;
