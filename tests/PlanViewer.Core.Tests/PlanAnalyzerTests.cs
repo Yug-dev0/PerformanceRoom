@@ -2330,4 +2330,114 @@ public class PlanAnalyzerTests
     }
 
     #endregion
+
+    #region Rule 46: High-Discard Bitmap Filter Probe Pushdown
+
+    [Fact]
+    public void Rule46_SelectiveBitmapFilterProbe_DetectedWhenScanDiscardsOver90PercentOfRows()
+    {
+        var scanNode = new PlanNode
+        {
+            NodeId = 1,
+            PhysicalOp = "Clustered Index Scan",
+            LogicalOp = "Clustered Index Scan",
+            Predicate = "PROBE([Opt_Bitmap1001],[dbo].[Orders].[CustomerId])",
+            ActualRowsRead = 500_000,
+            ActualRows = 10_000,
+            ActualExecutions = 1,
+            HasActualStats = true
+        };
+        var stmt = new PlanStatement
+        {
+            RootNode = scanNode
+        };
+        var plan = BuildSyntheticPlan(stmt);
+
+        PlanAnalyzer.Analyze(plan);
+
+        var warning = Assert.Single(scanNode.Warnings, w => w.WarningType == "High-Discard Bitmap Filter Probe");
+        Assert.Equal(PlanWarningSeverity.Warning, warning.Severity);
+        Assert.Contains("490,000", warning.Message);
+        Assert.Contains("98.0%", warning.Message);
+        Assert.NotNull(warning.ActionableFix);
+    }
+
+    [Fact]
+    public void Rule46_SelectiveBitmapFilterProbe_CriticalSeverityWhenReadingOver1MillionRows()
+    {
+        var scanNode = new PlanNode
+        {
+            NodeId = 1,
+            PhysicalOp = "Index Scan",
+            LogicalOp = "Index Scan",
+            Predicate = "PROBE([Opt_Bitmap1001],[dbo].[Orders].[CustomerId])",
+            ActualRowsRead = 2_000_000,
+            ActualRows = 5_000,
+            ActualExecutions = 1,
+            HasActualStats = true
+        };
+        var stmt = new PlanStatement
+        {
+            RootNode = scanNode
+        };
+        var plan = BuildSyntheticPlan(stmt);
+
+        PlanAnalyzer.Analyze(plan);
+
+        var warning = Assert.Single(scanNode.Warnings, w => w.WarningType == "High-Discard Bitmap Filter Probe");
+        Assert.Equal(PlanWarningSeverity.Critical, warning.Severity);
+    }
+
+    [Fact]
+    public void Rule46_SelectiveBitmapFilterProbe_IgnoredWhenScanDiscardsSmallFraction()
+    {
+        var scanNode = new PlanNode
+        {
+            NodeId = 1,
+            PhysicalOp = "Clustered Index Scan",
+            LogicalOp = "Clustered Index Scan",
+            Predicate = "PROBE([Opt_Bitmap1001],[dbo].[Orders].[CustomerId])",
+            ActualRowsRead = 500_000,
+            ActualRows = 450_000,
+            ActualExecutions = 1,
+            HasActualStats = true
+        };
+        var stmt = new PlanStatement
+        {
+            RootNode = scanNode
+        };
+        var plan = BuildSyntheticPlan(stmt);
+
+        PlanAnalyzer.Analyze(plan);
+
+        Assert.DoesNotContain(scanNode.Warnings, w => w.WarningType == "High-Discard Bitmap Filter Probe");
+    }
+
+    [Fact]
+    public void Rule46_SelectiveBitmapFilterProbe_RespectsDisabledRuleConfig()
+    {
+        var scanNode = new PlanNode
+        {
+            NodeId = 1,
+            PhysicalOp = "Clustered Index Scan",
+            LogicalOp = "Clustered Index Scan",
+            Predicate = "PROBE([Opt_Bitmap1001],[dbo].[Orders].[CustomerId])",
+            ActualRowsRead = 500_000,
+            ActualRows = 10_000,
+            ActualExecutions = 1,
+            HasActualStats = true
+        };
+        var stmt = new PlanStatement
+        {
+            RootNode = scanNode
+        };
+        var plan = BuildSyntheticPlan(stmt);
+
+        var config = new AnalyzerConfig { Rules = new RulesConfig { Disabled = new List<int> { 46 } } };
+        PlanAnalyzer.Analyze(plan, config);
+
+        Assert.DoesNotContain(scanNode.Warnings, w => w.WarningType == "High-Discard Bitmap Filter Probe");
+    }
+
+    #endregion
 }

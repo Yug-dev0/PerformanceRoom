@@ -52,6 +52,7 @@ public static partial class PlanAnalyzer
         Rule41_MultiLevelSpill(node, stmt, cfg);
         Rule42_DistinctSort(node, stmt, cfg);
         Rule43_InvertedHashJoin(node, stmt, cfg);
+        Rule46_SelectiveBitmapFilterProbe(node, stmt, cfg);
 
         /* #440: an operator warning's origin is the operator it is hanging off, so it is stamped
            here rather than at each of the 26 places above that add one. Same reasoning as the
@@ -1179,6 +1180,47 @@ public static partial class PlanAnalyzer
                 Message = msg,
                 Severity = severity,
                 ActionableFix = "Update statistics on join keys so the optimizer can choose the smaller relation as the build input, or test query hints if statistics are accurate."
+            });
+        }
+    }
+
+    private static void Rule46_SelectiveBitmapFilterProbe(PlanNode node, PlanStatement stmt, AnalyzerConfig cfg)
+    {
+        // Rule 46: High-Discard Bitmap Filter Probe Pushdown
+        // In parallel hash joins, SQL Server pushes bitmap filters directly into underlying table/index scans.
+        // When a bitmap probe predicate discards >90% of rows read and reads at least 100,000 rows in row mode,
+        // it indicates high CPU and memory bus overhead decoding and filtering rows that are ultimately discarded.
+        // Remedies include Batch Mode on Rowstore (compatibility level 150+), columnstore indexes, or index seek redesign.
+        if (cfg.IsRuleDisabled(46))
+            return;
+
+        if (!node.PhysicalOp.Contains("Scan") || (!node.HasActualStats && node.ActualRowsRead == 0 && node.ActualExecutions == 0))
+            return;
+
+        var predicate = node.Predicate;
+        if (string.IsNullOrWhiteSpace(predicate) || !predicate.Contains("PROBE("))
+            return;
+
+        long rowsRead = node.ActualRowsRead;
+        long rowsProduced = node.ActualRows;
+
+        if (rowsRead >= 100_000 && rowsRead >= rowsProduced * 10 && rowsRead > rowsProduced)
+        {
+            var discardPct = (1.0 - ((double)rowsProduced / rowsRead)) * 100.0;
+            var discardCount = rowsRead - rowsProduced;
+            var severity = rowsRead >= 1_000_000
+                ? PlanWarningSeverity.Critical
+                : PlanWarningSeverity.Warning;
+
+            var msg = Invariant($"Bitmap filter probe pushdown ({node.PhysicalOp}) read {rowsRead:N0} rows but discarded {discardCount:N0} ({discardPct:F1}%) at the storage engine level. Evaluating bitmap probes row-by-row incurs significant CPU and memory bandwidth overhead. Consider Batch Mode on Rowstore (compatibility level 150+), a columnstore index, or index redesign to avoid scanning non-matching rows.");
+
+            node.Warnings.Add(new PlanWarning
+            {
+                RuleNumber = 46,
+                WarningType = "High-Discard Bitmap Filter Probe",
+                Message = msg,
+                Severity = severity,
+                ActionableFix = "Enable Batch Mode on Rowstore (compatibility level 150+), add a columnstore index to enable vector processing, or create targeted indexes so the query engine can seek instead of scanning."
             });
         }
     }
