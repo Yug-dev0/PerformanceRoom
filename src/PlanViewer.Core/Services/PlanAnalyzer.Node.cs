@@ -50,6 +50,7 @@ public static partial class PlanAnalyzer
         Rule35_ExpensiveOperator(node, stmt, cfg);
         Rule40_CartesianJoin(node, stmt, cfg);
         Rule41_MultiLevelSpill(node, stmt, cfg);
+        Rule42_DistinctSort(node, stmt, cfg);
 
         /* #440: an operator warning's origin is the operator it is hanging off, so it is stamped
            here rather than at each of the 26 places above that add one. Same reasoning as the
@@ -1089,5 +1090,54 @@ public static partial class PlanAnalyzer
                 w.ActionableFix ??= "Increase memory grant using OPTION (MIN_GRANT_PERCENT = X), adjust MAXDOP, update statistics on join/sort keys, or add indexes to avoid explicit sorting/hashing.";
             }
         }
+    }
+
+    private static void Rule42_DistinctSort(PlanNode node, PlanStatement stmt, AnalyzerConfig cfg)
+    {
+        // Rule 42: Distinct Sort Operator Detection
+        // When SQL Server performs an explicit Distinct Sort, it deduplicates rows at runtime.
+        // This often signals that DISTINCT was used as a workaround to mask 1-to-many join duplication
+        // rather than using EXISTS or proper join predicates, incurring sort memory grants and potential spills.
+        if (cfg.IsRuleDisabled(42))
+            return;
+
+        if (node.PhysicalOp != "Sort" && node.LogicalOp != "Distinct Sort")
+            return;
+
+        if (!node.SortDistinct && node.LogicalOp != "Distinct Sort")
+            return;
+
+        if (node.HasActualStats && node.ActualExecutions == 0)
+            return;
+
+        // Skip cheap distinct sorts (under 5% estimated cost and under 50ms actual elapsed)
+        var costPct = stmt.StatementSubTreeCost > 0 ? (node.EstimatedTotalSubtreeCost / stmt.StatementSubTreeCost) * 100.0 : 0.0;
+        if (node.HasActualStats)
+        {
+            if (node.ActualElapsedMs < 50 && costPct < 5.0)
+                return;
+        }
+        else if (costPct < 5.0 && node.EstimatedTotalSubtreeCost < 0.5)
+        {
+            return;
+        }
+
+        var severity = (costPct >= 20.0 || (node.HasActualStats && node.ActualElapsedMs >= 500))
+            ? PlanWarningSeverity.Warning
+            : PlanWarningSeverity.Info;
+
+        var message = "Distinct Sort operator deduplicating rows at runtime. If DISTINCT was added to eliminate duplicate rows caused by joins, consider fixing the join cardinality (e.g. using EXISTS instead of JOIN) rather than paying the sorting and memory grant penalty.";
+
+        if (node.HasActualStats && node.ActualRows > 0)
+            message += Invariant($" Operator processed {node.ActualRows:N0} distinct rows.");
+
+        node.Warnings.Add(new PlanWarning
+        {
+            RuleNumber = 42,
+            WarningType = "Distinct Sort",
+            Message = message,
+            Severity = severity,
+            ActionableFix = "Check if DISTINCT is masking duplicate rows from joins; rewrite with EXISTS / IN or add unique constraints."
+        });
     }
 }

@@ -149,7 +149,7 @@ Performance Room executes 40+ battle-tested optimization rules against every pla
 | **Joins & Filters** | Cartesian product & unconditional joins with combinatorial row explosion (Rule 40), high-execution nested loops, many-to-many merge join worktables, late filter placement |
 | **Functions & UDFs** | T-SQL scalar UDF execution in query paths, CLR scalar functions, UDF CPU and elapsed time attribution |
 | **Parameter Sniffing** | Compiled vs runtime parameter mismatch, OPTIMIZE FOR UNKNOWN, atypical parameter distribution |
-| **Anti-Patterns** | Leading wildcards (`LIKE '%val'`), non-SARGable predicates, implicit conversions preventing seek plans, NOT IN with nullable columns |
+| **Anti-Patterns** | Distinct Sort deduplication masking bad joins (Rule 42), leading wildcards (`LIKE '%val'`), non-SARGable predicates, implicit conversions preventing seek plans, NOT IN with nullable columns |
 | **Compilation** | High compile CPU time, compile memory limits exceeded, optimizer early aborts (TimeOut) |
 | **Objects & Spools** | Table variable cardinality assumptions, CTE multiple evaluations, eager index spools, lazy spools, row count spools |
 | **Attribution** | Operator self-time and CPU calculation with per-thread attribution across parallel execution zones |

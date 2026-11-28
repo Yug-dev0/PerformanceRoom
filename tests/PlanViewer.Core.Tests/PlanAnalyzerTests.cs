@@ -2038,4 +2038,81 @@ public class PlanAnalyzerTests
     }
 
     #endregion
+
+    #region Rule 42: Distinct Sort Detection
+
+    [Fact]
+    public void Rule42_DistinctSort_DetectedWhenSortHasDistinctFlag()
+    {
+        var sortNode = new PlanNode
+        {
+            NodeId = 1,
+            PhysicalOp = "Sort",
+            LogicalOp = "Distinct Sort",
+            SortDistinct = true,
+            EstimatedTotalSubtreeCost = 15.0,
+            HasActualStats = true,
+            ActualRows = 50_000,
+            ActualElapsedMs = 600,
+            ActualExecutions = 1
+        };
+
+        var stmt = new PlanStatement { RootNode = sortNode, StatementSubTreeCost = 20.0 };
+        var plan = BuildSyntheticPlan(stmt);
+
+        PlanAnalyzer.Analyze(plan);
+
+        var warning = Assert.Single(sortNode.Warnings, w => w.WarningType == "Distinct Sort");
+        Assert.Equal(PlanWarningSeverity.Warning, warning.Severity);
+        Assert.Contains("Distinct Sort operator deduplicating rows at runtime", warning.Message);
+        Assert.Contains("50,000 distinct rows", warning.Message);
+        Assert.NotNull(warning.ActionableFix);
+    }
+
+    [Fact]
+    public void Rule42_DistinctSort_IgnoredWhenDistinctIsFalse()
+    {
+        var sortNode = new PlanNode
+        {
+            NodeId = 1,
+            PhysicalOp = "Sort",
+            LogicalOp = "Sort",
+            SortDistinct = false,
+            EstimatedTotalSubtreeCost = 15.0,
+            HasActualStats = true,
+            ActualRows = 50_000,
+            ActualElapsedMs = 600,
+            ActualExecutions = 1
+        };
+
+        var stmt = new PlanStatement { RootNode = sortNode, StatementSubTreeCost = 20.0 };
+        var plan = BuildSyntheticPlan(stmt);
+
+        PlanAnalyzer.Analyze(plan);
+
+        Assert.DoesNotContain(sortNode.Warnings, w => w.WarningType == "Distinct Sort");
+    }
+
+    [Fact]
+    public void Rule42_DistinctSort_RespectsDisabledRuleConfig()
+    {
+        var sortNode = new PlanNode
+        {
+            NodeId = 1,
+            PhysicalOp = "Sort",
+            LogicalOp = "Distinct Sort",
+            SortDistinct = true,
+            EstimatedTotalSubtreeCost = 15.0
+        };
+
+        var stmt = new PlanStatement { RootNode = sortNode, StatementSubTreeCost = 20.0 };
+        var plan = BuildSyntheticPlan(stmt);
+
+        var config = new AnalyzerConfig { Rules = new RulesConfig { Disabled = new List<int> { 42 } } };
+        PlanAnalyzer.Analyze(plan, config);
+
+        Assert.DoesNotContain(sortNode.Warnings, w => w.WarningType == "Distinct Sort");
+    }
+
+    #endregion
 }
