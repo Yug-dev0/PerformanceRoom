@@ -2273,4 +2273,61 @@ public class PlanAnalyzerTests
     }
 
     #endregion
+
+    #region Rule 45: High Compile to Execution Ratio Detection
+
+    [Fact]
+    public void Rule45_HighCompileRatio_DetectedWhenCompileTimeDwarfsExecutionTime()
+    {
+        var stmt = new PlanStatement
+        {
+            CompileTimeMs = 500,
+            QueryTimeStats = new QueryTimeInfo { ElapsedTimeMs = 50 },
+            RootNode = new PlanNode { NodeId = 0, PhysicalOp = "SELECT", LogicalOp = "SELECT" }
+        };
+        var plan = BuildSyntheticPlan(stmt);
+
+        PlanAnalyzer.Analyze(plan);
+
+        var warning = Assert.Single(stmt.PlanWarnings, w => w.WarningType == "High Compile to Execution Ratio");
+        Assert.Equal(PlanWarningSeverity.Warning, warning.Severity);
+        Assert.Contains("500ms to compile but only 50ms to execute", warning.Message);
+        Assert.Contains("10.0x compilation overhead", warning.Message);
+        Assert.NotNull(warning.ActionableFix);
+    }
+
+    [Fact]
+    public void Rule45_HighCompileRatio_IgnoredWhenExecutionTimeIsComparable()
+    {
+        var stmt = new PlanStatement
+        {
+            CompileTimeMs = 250,
+            QueryTimeStats = new QueryTimeInfo { ElapsedTimeMs = 300 },
+            RootNode = new PlanNode { NodeId = 0, PhysicalOp = "SELECT", LogicalOp = "SELECT" }
+        };
+        var plan = BuildSyntheticPlan(stmt);
+
+        PlanAnalyzer.Analyze(plan);
+
+        Assert.DoesNotContain(stmt.PlanWarnings, w => w.WarningType == "High Compile to Execution Ratio");
+    }
+
+    [Fact]
+    public void Rule45_HighCompileRatio_RespectsDisabledRuleConfig()
+    {
+        var stmt = new PlanStatement
+        {
+            CompileTimeMs = 500,
+            QueryTimeStats = new QueryTimeInfo { ElapsedTimeMs = 50 },
+            RootNode = new PlanNode { NodeId = 0, PhysicalOp = "SELECT", LogicalOp = "SELECT" }
+        };
+        var plan = BuildSyntheticPlan(stmt);
+
+        var config = new AnalyzerConfig { Rules = new RulesConfig { Disabled = new List<int> { 45 } } };
+        PlanAnalyzer.Analyze(plan, config);
+
+        Assert.DoesNotContain(stmt.PlanWarnings, w => w.WarningType == "High Compile to Execution Ratio");
+    }
+
+    #endregion
 }

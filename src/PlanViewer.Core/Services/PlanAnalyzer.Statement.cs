@@ -24,6 +24,7 @@ public static partial class PlanAnalyzer
         Rule22Stmt_TableVariable(stmt, cfg, serverMetadata);
         Rule39_TruncatedStatementText(stmt, cfg, serverMetadata);
         Rule44_MemoryGrantFeedbackOscillation(stmt, cfg, serverMetadata);
+        Rule45_HighCompileRatio(stmt, cfg, serverMetadata);
     }
 
     /// <summary>
@@ -599,6 +600,38 @@ public static partial class PlanAnalyzer
                 Message = $"Memory Grant Feedback disabled due to oscillation: \"{mgf}\". Query memory demand fluctuates widely across executions, alternating between over-granting and TempDB spills. Check for parameter sniffing on uneven data distributions, or stabilize memory using OPTION (MIN_GRANT_PERCENT = X, MAX_GRANT_PERCENT = Y).",
                 Severity = PlanWarningSeverity.Warning,
                 ActionableFix = "Investigate parameter values causing memory variance, or use query hints (MIN_GRANT_PERCENT / MAX_GRANT_PERCENT) to stabilize allocation."
+            });
+        }
+    }
+
+    private static void Rule45_HighCompileRatio(PlanStatement stmt, AnalyzerConfig cfg, ServerMetadata? serverMetadata)
+    {
+        // Rule 45: Disproportionate Compile Time vs Execution Time
+        // When a query takes significantly longer to optimize/compile than to actually execute,
+        // it indicates optimization overhead (e.g. ad-hoc non-parameterized SQL, complex views, or huge IN-lists).
+        // Suppress if Rule 19 (High Compile CPU) already fired to avoid duplicate compile warnings.
+        if (cfg.IsRuleDisabled(45))
+            return;
+
+        if (stmt.PlanWarnings.Any(w => w.WarningType == "High Compile CPU"))
+            return;
+
+        var elapsedMs = stmt.QueryTimeStats?.ElapsedTimeMs ?? stmt.RootNode?.ActualElapsedMs ?? 0;
+        if (stmt.CompileTimeMs >= 200 && elapsedMs > 0 &&
+            stmt.CompileTimeMs >= elapsedMs * 2)
+        {
+            var ratio = (double)stmt.CompileTimeMs / elapsedMs;
+            var severity = (stmt.CompileTimeMs >= 1000 || ratio >= 5.0)
+                ? PlanWarningSeverity.Warning
+                : PlanWarningSeverity.Info;
+
+            stmt.PlanWarnings.Add(new PlanWarning
+            {
+                RuleNumber = 45,
+                WarningType = "High Compile to Execution Ratio",
+                Message = Invariant($"Query took {stmt.CompileTimeMs:N0}ms to compile but only {elapsedMs:N0}ms to execute ({ratio:F1}x compilation overhead). For high-frequency queries, parameterize with sp_executesql to promote plan reuse and avoid optimizer churn."),
+                Severity = severity,
+                ActionableFix = "Use parameterization (sp_executesql) or stored procedures to reuse cached execution plans, or simplify complex join trees to reduce optimizer search space."
             });
         }
     }
