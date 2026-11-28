@@ -296,6 +296,7 @@ planview mcp serve
 | `get_expensive_operators` | Analysis | Top operators sorted by cost percentage, self-CPU, or elapsed time |
 | `get_plan_xml` | Analysis | Raw `.sqlplan` XML of loaded statements |
 | `compare_plans` | Comparison | Side-by-side regression and improvement scoring between plans |
+| `plan_diff_engine` | Comparison | Automated regression gating and GFM Markdown diff summaries via `PlanDiffEngine` |
 | `get_repro_script` | Diagnostics | Generates runnable `sp_executesql` reproduction script |
 | `check_query_store` | Query Store | Verifies Query Store state and retention metrics |
 | `get_query_store_top` | Query Store | Retrieves top resource-consuming queries via read-only DMVs |
