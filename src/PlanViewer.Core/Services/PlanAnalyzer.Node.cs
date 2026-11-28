@@ -51,6 +51,7 @@ public static partial class PlanAnalyzer
         Rule40_CartesianJoin(node, stmt, cfg);
         Rule41_MultiLevelSpill(node, stmt, cfg);
         Rule42_DistinctSort(node, stmt, cfg);
+        Rule43_InvertedHashJoin(node, stmt, cfg);
 
         /* #440: an operator warning's origin is the operator it is hanging off, so it is stamped
            here rather than at each of the 26 places above that add one. Same reasoning as the
@@ -1139,5 +1140,46 @@ public static partial class PlanAnalyzer
             Severity = severity,
             ActionableFix = "Check if DISTINCT is masking duplicate rows from joins; rewrite with EXISTS / IN or add unique constraints."
         });
+    }
+
+    private static void Rule43_InvertedHashJoin(PlanNode node, PlanStatement stmt, AnalyzerConfig cfg)
+    {
+        // Rule 43: Inverted Hash Join / Oversized Hash Build Input
+        // In a Hash Join, SQL Server builds the hash table from the first child (build input) and probes
+        // it with the second child (probe input). If the build input is significantly larger than the probe
+        // input, hash table sizing and memory grant requirements escalate dramatically, increasing spill risk.
+        if (cfg.IsRuleDisabled(43))
+            return;
+
+        if (node.PhysicalOp != "Hash Match" || node.Children.Count < 2)
+            return;
+
+        if (node.HasActualStats && node.ActualExecutions == 0)
+            return;
+
+        var buildChild = node.Children[0];
+        var probeChild = node.Children[1];
+
+        double buildRows = node.HasActualStats ? buildChild.ActualRows : buildChild.EstimateRows;
+        double probeRows = node.HasActualStats ? probeChild.ActualRows : probeChild.EstimateRows;
+
+        if (buildRows >= 100_000 && probeRows > 0 && buildRows >= probeRows * 5.0)
+        {
+            var ratio = buildRows / probeRows;
+            var severity = (buildRows >= 1_000_000 || ratio >= 20.0)
+                ? PlanWarningSeverity.Critical
+                : PlanWarningSeverity.Warning;
+
+            var msg = Invariant($"Hash Match build input ({buildRows:N0} rows) is {ratio:F1}x larger than probe input ({probeRows:N0} rows). Building the in-memory hash table on the larger relation increases memory grant requirements and TempDB spill risk. Consider updating statistics or testing join hints (e.g. OPTION (FORCE ORDER)) to invert the build/probe inputs.");
+
+            node.Warnings.Add(new PlanWarning
+            {
+                RuleNumber = 43,
+                WarningType = "Oversized Hash Build Input",
+                Message = msg,
+                Severity = severity,
+                ActionableFix = "Update statistics on join keys so the optimizer can choose the smaller relation as the build input, or test query hints if statistics are accurate."
+            });
+        }
     }
 }

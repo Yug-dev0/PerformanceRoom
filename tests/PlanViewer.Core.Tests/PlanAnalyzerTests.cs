@@ -2115,4 +2115,87 @@ public class PlanAnalyzerTests
     }
 
     #endregion
+
+    #region Rule 43: Oversized Hash Build Input Detection
+
+    [Fact]
+    public void Rule43_InvertedHashJoin_DetectedWhenBuildInputExceedsProbeInputSignificantly()
+    {
+        var hashJoin = new PlanNode
+        {
+            NodeId = 1,
+            PhysicalOp = "Hash Match",
+            LogicalOp = "Inner Join",
+            Children =
+            {
+                new PlanNode { NodeId = 2, PhysicalOp = "Clustered Index Scan", LogicalOp = "Clustered Index Scan", EstimateRows = 500_000 },
+                new PlanNode { NodeId = 3, PhysicalOp = "Index Seek", LogicalOp = "Index Seek", EstimateRows = 10_000 }
+            }
+        };
+        hashJoin.Children[0].Parent = hashJoin;
+        hashJoin.Children[1].Parent = hashJoin;
+
+        var stmt = new PlanStatement { RootNode = hashJoin, StatementSubTreeCost = 50.0 };
+        var plan = BuildSyntheticPlan(stmt);
+
+        PlanAnalyzer.Analyze(plan);
+
+        var warning = Assert.Single(hashJoin.Warnings, w => w.WarningType == "Oversized Hash Build Input");
+        Assert.Equal(PlanWarningSeverity.Critical, warning.Severity);
+        Assert.Contains("build input (500,000 rows) is 50.0x larger than probe input", warning.Message);
+        Assert.NotNull(warning.ActionableFix);
+    }
+
+    [Fact]
+    public void Rule43_InvertedHashJoin_IgnoredWhenBuildInputIsSmaller()
+    {
+        var hashJoin = new PlanNode
+        {
+            NodeId = 1,
+            PhysicalOp = "Hash Match",
+            LogicalOp = "Inner Join",
+            Children =
+            {
+                new PlanNode { NodeId = 2, PhysicalOp = "Index Seek", LogicalOp = "Index Seek", EstimateRows = 5_000 },
+                new PlanNode { NodeId = 3, PhysicalOp = "Clustered Index Scan", LogicalOp = "Clustered Index Scan", EstimateRows = 500_000 }
+            }
+        };
+        hashJoin.Children[0].Parent = hashJoin;
+        hashJoin.Children[1].Parent = hashJoin;
+
+        var stmt = new PlanStatement { RootNode = hashJoin, StatementSubTreeCost = 50.0 };
+        var plan = BuildSyntheticPlan(stmt);
+
+        PlanAnalyzer.Analyze(plan);
+
+        Assert.DoesNotContain(hashJoin.Warnings, w => w.WarningType == "Oversized Hash Build Input");
+    }
+
+    [Fact]
+    public void Rule43_InvertedHashJoin_RespectsDisabledRuleConfig()
+    {
+        var hashJoin = new PlanNode
+        {
+            NodeId = 1,
+            PhysicalOp = "Hash Match",
+            LogicalOp = "Inner Join",
+            Children =
+            {
+                new PlanNode { NodeId = 2, PhysicalOp = "Clustered Index Scan", LogicalOp = "Clustered Index Scan", EstimateRows = 500_000 },
+                new PlanNode { NodeId = 3, PhysicalOp = "Index Seek", LogicalOp = "Index Seek", EstimateRows = 10_000 }
+            }
+        };
+        hashJoin.Children[0].Parent = hashJoin;
+        hashJoin.Children[1].Parent = hashJoin;
+
+        var stmt = new PlanStatement { RootNode = hashJoin, StatementSubTreeCost = 50.0 };
+        var plan = BuildSyntheticPlan(stmt);
+
+        var config = new AnalyzerConfig { Rules = new RulesConfig { Disabled = new List<int> { 43 } } };
+        PlanAnalyzer.Analyze(plan, config);
+
+        Assert.DoesNotContain(hashJoin.Warnings, w => w.WarningType == "Oversized Hash Build Input");
+    }
+
+    #endregion
 }
