@@ -56,7 +56,7 @@ public static class PlanAnalysisRunner
     }
 
     /// <summary>The values --output accepts.</summary>
-    public static readonly IReadOnlyList<string> OutputFormats = new[] { "json", "text", "both", "markdown", "md", "html", "mermaid", "csv", "all" };
+    public static readonly IReadOnlyList<string> OutputFormats = new[] { "json", "text", "both", "markdown", "md", "html", "mermaid", "csv", "sarif", "all" };
 
     /// <summary>
     /// Builds the --output option for a command, so every command that takes it accepts the same
@@ -156,6 +156,12 @@ public static class PlanAnalysisRunner
         {
             var csvPath = Path.Combine(outDir, $"{label}.operators.csv");
             await File.WriteAllTextAsync(csvPath, CsvExporter.ExportOperators(result));
+        }
+
+        if (outputFormat is "sarif" or "all")
+        {
+            var sarifPath = Path.Combine(outDir, $"{label}.analysis.sarif");
+            await File.WriteAllTextAsync(sarifPath, SarifExporter.Export(result, $"{label}.sqlplan"));
         }
     }
 }

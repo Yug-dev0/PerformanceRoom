@@ -80,7 +80,7 @@ public class OutputOptionTests
     {
         foreach (var command in CommandsWithOutputOption())
         {
-            foreach (var value in new[] { "json", "text", "both", "JSON", "Text", "BOTH", "markdown", "md", "html", "mermaid", "csv", "all", "MARKDOWN", "HTML", "MERMAID", "CSV" })
+            foreach (var value in new[] { "json", "text", "both", "JSON", "Text", "BOTH", "markdown", "md", "html", "mermaid", "csv", "sarif", "all", "MARKDOWN", "HTML", "MERMAID", "CSV", "SARIF" })
             {
                 var args = RequiredArguments(command);
                 args.AddRange(new[] { "--output", value });

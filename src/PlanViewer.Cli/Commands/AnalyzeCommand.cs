@@ -273,6 +273,18 @@ public static class AnalyzeCommand
             var text = TextFormatter.Format(result);
             Console.WriteLine(HtmlExporter.Export(result, text));
         }
+        else if (output == "mermaid")
+        {
+            Console.WriteLine(MermaidExporter.Export(result));
+        }
+        else if (output == "csv")
+        {
+            Console.WriteLine(CsvExporter.ExportOperators(result));
+        }
+        else if (output == "sarif")
+        {
+            Console.WriteLine(SarifExporter.Export(result, source));
+        }
         else
         {
             var opts = compact ? CompactJsonOptions : JsonOptions;

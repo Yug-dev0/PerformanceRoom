@@ -203,6 +203,9 @@ planview analyze slow_query.sqlplan --output mermaid
 # Tabular CSV export for spreadsheet analysis (operators, missing indexes, waits)
 planview analyze slow_query.sqlplan --output csv
 
+# OASIS standard SARIF v2.1.0 (for GitHub Code Scanning and CI/CD security/code quality annotations)
+planview analyze slow_query.sqlplan --output sarif
+
 # Self-contained HTML interactive report
 planview analyze slow_query.sqlplan --output html
 

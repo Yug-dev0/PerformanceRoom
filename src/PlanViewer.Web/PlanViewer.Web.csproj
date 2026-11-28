@@ -51,6 +51,7 @@
     <Compile Include="..\PlanViewer.Core\Output\MarkdownExporter.cs" Link="Core\Output\MarkdownExporter.cs" />
     <Compile Include="..\PlanViewer.Core\Output\MermaidExporter.cs" Link="Core\Output\MermaidExporter.cs" />
     <Compile Include="..\PlanViewer.Core\Output\CsvExporter.cs" Link="Core\Output\CsvExporter.cs" />
+    <Compile Include="..\PlanViewer.Core\Output\SarifExporter.cs" Link="Core\Output\SarifExporter.cs" />
     <Compile Include="..\PlanViewer.Core\Output\HtmlExporter.cs" Link="Core\Output\HtmlExporter.cs" />
   </ItemGroup>
 
