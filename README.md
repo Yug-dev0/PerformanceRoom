@@ -142,7 +142,7 @@ Performance Room executes 40+ battle-tested optimization rules against every pla
 
 | Category | Optimization Rules & Detections |
 | :--- | :--- |
-| **Memory & Spills** | Large memory grants (>100MB), low grant usage ratio (<50%), multi-level recursive TempDB spills (Rule 41), TempDB hash spills, sort spills, exchange spills |
+| **Memory & Spills** | Large memory grants (>100MB), low grant usage ratio (<50%), Memory Grant Feedback oscillation (Rule 44), multi-level recursive TempDB spills (Rule 41), TempDB hash spills, sort spills, exchange spills |
 | **Cardinality Estimates** | Severe estimate mismatches (>10x divergence), zero-row actuals on high-cost operators, row goal distortion |
 | **Indexes & Lookups** | High-impact missing indexes with ready-to-run DDL (supports ONLINE, MAXDOP, DATA_COMPRESSION, SORT_IN_TEMPDB), Key Lookups, RID Lookups (heaps), scan residual predicates |
 | **Parallelism** | Parallel thread skew (single thread doing >80% work), ineffective parallelism, serial plan inhibit reasons, DOP tracking |

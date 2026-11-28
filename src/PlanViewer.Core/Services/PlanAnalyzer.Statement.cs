@@ -23,6 +23,7 @@ public static partial class PlanAnalyzer
         Rule30_MissingIndexQuality(stmt, cfg, serverMetadata);
         Rule22Stmt_TableVariable(stmt, cfg, serverMetadata);
         Rule39_TruncatedStatementText(stmt, cfg, serverMetadata);
+        Rule44_MemoryGrantFeedbackOscillation(stmt, cfg, serverMetadata);
     }
 
     /// <summary>
@@ -576,6 +577,29 @@ public static partial class PlanAnalyzer
                     OriginNodeIds = modifyingNodeIds
                 });
             }
+        }
+    }
+
+    private static void Rule44_MemoryGrantFeedbackOscillation(PlanStatement stmt, AnalyzerConfig cfg, ServerMetadata? serverMetadata)
+    {
+        // Rule 44: Memory Grant Feedback (MGF) Disabled Due to Oscillation
+        // In SQL Server 2017+, Memory Grant Feedback automatically adjusts memory grants between executions.
+        // If the grant oscillates between too small (causing TempDB spills) and too large (wasting memory),
+        // SQL Server permanently disables feedback for the plan.
+        if (cfg.IsRuleDisabled(44))
+            return;
+
+        if (stmt.MemoryGrant?.IsMemoryGrantFeedbackAdjusted is { } mgf &&
+            mgf.Contains("oscillation", StringComparison.OrdinalIgnoreCase))
+        {
+            stmt.PlanWarnings.Add(new PlanWarning
+            {
+                RuleNumber = 44,
+                WarningType = "Memory Grant Feedback Disabled",
+                Message = $"Memory Grant Feedback disabled due to oscillation: \"{mgf}\". Query memory demand fluctuates widely across executions, alternating between over-granting and TempDB spills. Check for parameter sniffing on uneven data distributions, or stabilize memory using OPTION (MIN_GRANT_PERCENT = X, MAX_GRANT_PERCENT = Y).",
+                Severity = PlanWarningSeverity.Warning,
+                ActionableFix = "Investigate parameter values causing memory variance, or use query hints (MIN_GRANT_PERCENT / MAX_GRANT_PERCENT) to stabilize allocation."
+            });
         }
     }
 }

@@ -2198,4 +2198,79 @@ public class PlanAnalyzerTests
     }
 
     #endregion
+
+    #region Rule 44: Memory Grant Feedback Oscillation Detection
+
+    [Fact]
+    public void Rule44_MemoryGrantFeedbackOscillation_DetectedWhenOscillationReported()
+    {
+        var stmt = new PlanStatement
+        {
+            StatementSubTreeCost = 25.0,
+            RootNode = new PlanNode { NodeId = 0, PhysicalOp = "SELECT", LogicalOp = "SELECT" },
+            MemoryGrant = new MemoryGrantInfo
+            {
+                GrantedMemoryKB = 100_000,
+                MaxUsedMemoryKB = 20_000,
+                IsMemoryGrantFeedbackAdjusted = "No: Memory grant feedback disabled due to oscillation"
+            }
+        };
+        var plan = BuildSyntheticPlan(stmt);
+
+        PlanAnalyzer.Analyze(plan);
+
+        var warning = Assert.Single(stmt.PlanWarnings, w => w.WarningType == "Memory Grant Feedback Disabled");
+        Assert.Equal(PlanWarningSeverity.Warning, warning.Severity);
+        Assert.Contains("Memory Grant Feedback disabled due to oscillation", warning.Message);
+        Assert.NotNull(warning.ActionableFix);
+    }
+
+    [Theory]
+    [InlineData("Yes: Stable")]
+    [InlineData("Yes: Adjusting")]
+    [InlineData("No: First Execution")]
+    [InlineData("No: Accurate Grant")]
+    public void Rule44_MemoryGrantFeedbackOscillation_IgnoredWhenFeedbackStableOrFirstExecution(string status)
+    {
+        var stmt = new PlanStatement
+        {
+            StatementSubTreeCost = 25.0,
+            RootNode = new PlanNode { NodeId = 0, PhysicalOp = "SELECT", LogicalOp = "SELECT" },
+            MemoryGrant = new MemoryGrantInfo
+            {
+                GrantedMemoryKB = 100_000,
+                MaxUsedMemoryKB = 20_000,
+                IsMemoryGrantFeedbackAdjusted = status
+            }
+        };
+        var plan = BuildSyntheticPlan(stmt);
+
+        PlanAnalyzer.Analyze(plan);
+
+        Assert.DoesNotContain(stmt.PlanWarnings, w => w.WarningType == "Memory Grant Feedback Disabled");
+    }
+
+    [Fact]
+    public void Rule44_MemoryGrantFeedbackOscillation_RespectsDisabledRuleConfig()
+    {
+        var stmt = new PlanStatement
+        {
+            StatementSubTreeCost = 25.0,
+            RootNode = new PlanNode { NodeId = 0, PhysicalOp = "SELECT", LogicalOp = "SELECT" },
+            MemoryGrant = new MemoryGrantInfo
+            {
+                GrantedMemoryKB = 100_000,
+                MaxUsedMemoryKB = 20_000,
+                IsMemoryGrantFeedbackAdjusted = "No: Memory grant feedback disabled due to oscillation"
+            }
+        };
+        var plan = BuildSyntheticPlan(stmt);
+
+        var config = new AnalyzerConfig { Rules = new RulesConfig { Disabled = new List<int> { 44 } } };
+        PlanAnalyzer.Analyze(plan, config);
+
+        Assert.DoesNotContain(stmt.PlanWarnings, w => w.WarningType == "Memory Grant Feedback Disabled");
+    }
+
+    #endregion
 }
