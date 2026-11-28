@@ -1,0 +1,72 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "PerformanceRoom Analyzer Configuration",
+  "description": "Configuration schema for .planview.json analyzer rules, severity overrides, and suppressions",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "rules": {
+      "type": "object",
+      "description": "Rule behavior configuration, including disabled rules and severity overrides",
+      "additionalProperties": false,
+      "properties": {
+        "disabled": {
+          "type": "array",
+          "description": "List of rule numbers to disable during analysis (e.g. [2, 19, 45, 47])",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "uniqueItems": true
+        },
+        "severity_overrides": {
+          "type": "object",
+          "description": "Map of rule numbers to custom severity level (Critical, Warning, or Info)",
+          "additionalProperties": {
+            "type": "string",
+            "enum": [
+              "Critical",
+              "Warning",
+              "Info"
+            ]
+          }
+        }
+      }
+    },
+    "suppressions": {
+      "type": "array",
+      "description": "List of accepted findings to suppress in reports and CI/CD quality gates",
+      "items": {
+        "type": "object",
+        "description": "A finding suppression matching query hash and rule/warning type",
+        "additionalProperties": false,
+        "properties": {
+          "query_hash": {
+            "type": "string",
+            "description": "Query hash (hex string, with or without leading 0x) to target"
+          },
+          "rule": {
+            "type": "integer",
+            "description": "Analyzer rule number to suppress for this query"
+          },
+          "type": {
+            "type": "string",
+            "description": "Matches warning type name exactly (e.g. 'Cartesian Product')"
+          },
+          "operator": {
+            "type": "string",
+            "description": "Optional operator label substring to filter suppression"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Mandatory explanation for why this finding is suppressed"
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      }
+    }
+  }
+}

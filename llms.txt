@@ -8,6 +8,7 @@
 - CLI supports batch processing of .sql file directories with JSON, text, Markdown, Mermaid diagrams, CSV, SARIF v2.1.0, and HTML report output
 - CI/CD quality gating via `--fail-on <critical|warning|info>` returning exit code 2 when severity threshold is breached
 - PlanDiffEngine for execution plan regression gating, delta metrics calculation, and GitHub-Flavored Markdown diff tables
+- JSON schema generator for .planview.json providing IDE autocompletion and hover documentation
 - Interactive REPL with in-memory plan analysis, operator inspection, markdown, mermaid export, and diff/compare commands
 - Enterprise missing index DDL scripter supporting ONLINE, MAXDOP, DATA_COMPRESSION, and SORT_IN_TEMPDB options
 - Built-in MCP server with 13 tools for plan analysis and Query Store data

@@ -321,10 +321,11 @@ A native VSIX extension that injects **"Open in Performance Room"** directly int
 
 ## ⚙️ Configuration & Suppressions (`.planview.json`)
 
-Configure rule behavior and suppress known false-positives via `.planview.json` in your project root or home directory:
+Configure rule behavior and suppress known false-positives via `.planview.json` in your project root or home directory. Add `"$schema"` for full IDE autocomplete and hover documentation:
 
 ```jsonc
 {
+  "$schema": "https://raw.githubusercontent.com/Yug-dev0/PerformanceRoom/main/schema/planview.schema.json",
   "rules": {
     "disabled": [3],
     "severity_overrides": {

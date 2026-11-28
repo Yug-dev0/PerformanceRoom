@@ -53,6 +53,7 @@
     <Compile Include="..\PlanViewer.Core\Output\CsvExporter.cs" Link="Core\Output\CsvExporter.cs" />
     <Compile Include="..\PlanViewer.Core\Output\SarifExporter.cs" Link="Core\Output\SarifExporter.cs" />
     <Compile Include="..\PlanViewer.Core\Output\PlanDiffEngine.cs" Link="Core\Output\PlanDiffEngine.cs" />
+    <Compile Include="..\PlanViewer.Core\Output\PlanConfigSchemaGenerator.cs" Link="Core\Output\PlanConfigSchemaGenerator.cs" />
     <Compile Include="..\PlanViewer.Core\Output\HtmlExporter.cs" Link="Core\Output\HtmlExporter.cs" />
   </ItemGroup>
 
