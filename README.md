@@ -211,6 +211,9 @@ planview analyze slow_query.sqlplan --output html
 
 # Focused summary: warnings and missing indexes only
 planview analyze slow_query.sqlplan --output text --warnings-only
+
+# CI/CD Quality Gate: exit with code 2 if any Critical or Warning findings occur
+planview analyze slow_query.sqlplan --output sarif --fail-on warning
 ```
 
 ### Interactive REPL Mode

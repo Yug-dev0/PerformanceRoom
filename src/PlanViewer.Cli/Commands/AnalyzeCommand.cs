@@ -107,6 +107,20 @@ public static class AnalyzeCommand
             Description = "Path to .planview.json config file (overrides auto-discovery)"
         };
 
+        var failOnOption = new Option<string?>("--fail-on")
+        {
+            Description = "Fail with exit code 2 if any warning matches or exceeds this severity level: critical, warning, or info"
+        };
+        failOnOption.CompletionSources.Add(new[] { "critical", "warning", "info" });
+        failOnOption.Validators.Add(result =>
+        {
+            var val = result.GetValueOrDefault<string>();
+            if (val is not null && !new[] { "critical", "warning", "info" }.Contains(val.ToLowerInvariant()))
+            {
+                result.AddError($"Argument '{val}' not recognized for --fail-on. Must be one of: critical, warning, info");
+            }
+        });
+
         var cmd = new Command("analyze", "Analyze a SQL Server execution plan")
         {
             fileArg,
@@ -125,7 +139,8 @@ public static class AnalyzeCommand
             loginOption,
             passwordOption,
             passwordStdinOption,
-            configOption
+            configOption,
+            failOnOption
         };
 
         cmd.SetAction(async (parseResult, ct) =>
@@ -147,6 +162,7 @@ public static class AnalyzeCommand
             var passwordInline = parseResult.GetValue(passwordOption);
             var passwordStdin = parseResult.GetValue(passwordStdinOption);
             var configPath = parseResult.GetValue(configOption);
+            var failOn = parseResult.GetValue(failOnOption);
 
             // Load analyzer config
             AnalyzerConfig analyzerConfig;
@@ -192,11 +208,11 @@ public static class AnalyzeCommand
             {
                 await RunLiveAsync(file, server, database, query, outputDir, estimated,
                     auth, trustCert, timeout, output, compact, warningsOnly,
-                    credentialService, login, password, analyzerConfig);
+                    credentialService, login, password, analyzerConfig, failOn);
             }
             else
             {
-                await RunAsync(file, stdin, output, compact, warningsOnly, analyzerConfig);
+                await RunAsync(file, stdin, output, compact, warningsOnly, analyzerConfig, failOn);
             }
         });
 
@@ -205,7 +221,7 @@ public static class AnalyzeCommand
 
     #region File/Stdin Analysis (existing)
 
-    private static async Task RunAsync(FileInfo? file, bool stdin, string output, bool compact, bool warningsOnly, AnalyzerConfig analyzerConfig)
+    private static async Task RunAsync(FileInfo? file, bool stdin, string output, bool compact, bool warningsOnly, AnalyzerConfig analyzerConfig, string? failOn = null)
     {
         string planXml;
         string source;
@@ -301,6 +317,12 @@ public static class AnalyzeCommand
             }
             Console.WriteLine(json);
         }
+
+        if (!string.IsNullOrWhiteSpace(failOn) && HasFindingsAtOrAboveSeverity(result, failOn))
+        {
+            Console.Error.WriteLine($"Analysis failed quality gate: plan contains findings at or above '{failOn}' severity.");
+            Environment.ExitCode = 2;
+        }
     }
 
     #endregion
@@ -312,7 +334,7 @@ public static class AnalyzeCommand
         DirectoryInfo? outputDir, bool estimated, string? auth, bool trustCert,
         int timeout, string outputFormat, bool compact, bool warningsOnly,
         ICredentialService? credentialService, string? login, string? password,
-        AnalyzerConfig analyzerConfig)
+        AnalyzerConfig analyzerConfig, string? failOn = null)
     {
         if (timeout < 0)
         {
@@ -430,6 +452,7 @@ public static class AnalyzeCommand
         // Process each SQL input sequentially
         var total = sqlInputs.Count;
         var errors = 0;
+        var qualityGateFailed = false;
 
         for (int i = 0; i < total; i++)
         {
@@ -481,6 +504,11 @@ public static class AnalyzeCommand
                 await PlanAnalysisRunner.WriteResultFilesAsync(
                     result, outDir, name, outputFormat, compact ? CompactJsonOptions : JsonOptions, warningsOnly);
 
+                if (!string.IsNullOrWhiteSpace(failOn) && HasFindingsAtOrAboveSeverity(result, failOn))
+                {
+                    qualityGateFailed = true;
+                }
+
                 Console.Error.WriteLine($"OK ({sw.Elapsed.TotalSeconds:F1}s)");
             }
             catch (SqlException ex)
@@ -505,6 +533,28 @@ public static class AnalyzeCommand
 
         if (errors > 0)
             Environment.ExitCode = 1;
+        else if (qualityGateFailed)
+        {
+            Console.Error.WriteLine($"Analysis failed quality gate: findings met or exceeded --fail-on {failOn} severity.");
+            Environment.ExitCode = 2;
+        }
+    }
+
+    public static bool HasFindingsAtOrAboveSeverity(AnalysisResult result, string failOnSeverity)
+    {
+        var targetSev = failOnSeverity.Trim().ToLowerInvariant();
+        foreach (var w in result.GetAllWarnings())
+        {
+            if (w.IsSuppressed) continue;
+            var wSev = w.Severity.ToLowerInvariant();
+            if (targetSev == "critical" && wSev == "critical")
+                return true;
+            if (targetSev == "warning" && (wSev is "critical" or "warning"))
+                return true;
+            if (targetSev == "info" && (wSev is "critical" or "warning" or "info"))
+                return true;
+        }
+        return false;
     }
 
     #endregion

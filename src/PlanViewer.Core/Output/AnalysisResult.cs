@@ -26,6 +26,36 @@ public class AnalysisResult
 
     [JsonPropertyName("server_context")]
     public ServerContextResult? ServerContext { get; set; }
+
+    /// <summary>
+    /// Enumerates all warnings across all statements and their operator trees.
+    /// </summary>
+    public IEnumerable<WarningResult> GetAllWarnings()
+    {
+        foreach (var stmt in Statements)
+        {
+            foreach (var w in stmt.Warnings)
+                yield return w;
+
+            if (stmt.OperatorTree != null)
+            {
+                foreach (var w in GetOperatorWarnings(stmt.OperatorTree))
+                    yield return w;
+            }
+        }
+    }
+
+    private static IEnumerable<WarningResult> GetOperatorWarnings(OperatorResult node)
+    {
+        foreach (var w in node.Warnings)
+            yield return w;
+
+        foreach (var child in node.Children)
+        {
+            foreach (var w in GetOperatorWarnings(child))
+                yield return w;
+        }
+    }
 }
 
 public class AnalysisSummary
