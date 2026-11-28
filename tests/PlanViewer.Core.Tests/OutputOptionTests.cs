@@ -80,7 +80,7 @@ public class OutputOptionTests
     {
         foreach (var command in CommandsWithOutputOption())
         {
-            foreach (var value in new[] { "json", "text", "both", "JSON", "Text", "BOTH", "markdown", "md", "html", "mermaid", "all", "MARKDOWN", "HTML", "MERMAID" })
+            foreach (var value in new[] { "json", "text", "both", "JSON", "Text", "BOTH", "markdown", "md", "html", "mermaid", "csv", "all", "MARKDOWN", "HTML", "MERMAID", "CSV" })
             {
                 var args = RequiredArguments(command);
                 args.AddRange(new[] { "--output", value });
@@ -173,16 +173,17 @@ public class OutputOptionTests
         ResultMapper.Map(PlanTestHelper.LoadAndAnalyze("row_goal_plan.sqlplan"), "row_goal_plan.sqlplan");
 
     [Theory]
-    [InlineData("json", true, false, false, false, false)]
-    [InlineData("text", false, true, false, false, false)]
-    [InlineData("both", true, true, false, false, false)]
-    [InlineData("markdown", false, false, true, false, false)]
-    [InlineData("md", false, false, true, false, false)]
-    [InlineData("html", false, false, false, true, false)]
-    [InlineData("mermaid", false, false, false, false, true)]
-    [InlineData("all", true, true, true, true, true)]
+    [InlineData("json", true, false, false, false, false, false)]
+    [InlineData("text", false, true, false, false, false, false)]
+    [InlineData("both", true, true, false, false, false, false)]
+    [InlineData("markdown", false, false, true, false, false, false)]
+    [InlineData("md", false, false, true, false, false, false)]
+    [InlineData("html", false, false, false, true, false, false)]
+    [InlineData("mermaid", false, false, false, false, true, false)]
+    [InlineData("csv", false, false, false, false, false, true)]
+    [InlineData("all", true, true, true, true, true, true)]
     public async Task TheFileWriter_WritesTheFilesEachAcceptedValueNames(
-        string format, bool json, bool text, bool markdown, bool html, bool mermaid)
+        string format, bool json, bool text, bool markdown, bool html, bool mermaid, bool csv)
     {
         var directory = Directory.CreateTempSubdirectory("planview-output-");
         try
@@ -195,6 +196,7 @@ public class OutputOptionTests
             Assert.Equal(markdown, File.Exists(Path.Combine(directory.FullName, "plan.analysis.md")));
             Assert.Equal(html, File.Exists(Path.Combine(directory.FullName, "plan.analysis.html")));
             Assert.Equal(mermaid, File.Exists(Path.Combine(directory.FullName, "plan.plan.mermaid")));
+            Assert.Equal(csv, File.Exists(Path.Combine(directory.FullName, "plan.operators.csv")));
         }
         finally
         {

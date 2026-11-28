@@ -200,6 +200,9 @@ planview analyze slow_query.sqlplan --output markdown
 # Interactive Mermaid flowchart diagram (GitHub-native visual execution plan)
 planview analyze slow_query.sqlplan --output mermaid
 
+# Tabular CSV export for spreadsheet analysis (operators, missing indexes, waits)
+planview analyze slow_query.sqlplan --output csv
+
 # Self-contained HTML interactive report
 planview analyze slow_query.sqlplan --output html
 
