@@ -2440,4 +2440,111 @@ public class PlanAnalyzerTests
     }
 
     #endregion
+
+    #region Rule 47: Multi-Statement TVF Diagnostic
+
+    [Fact]
+    public void Rule47_MstvfLoopThrashing_DetectedWhenExecutionsExceed100()
+    {
+        var tvfNode = new PlanNode
+        {
+            NodeId = 2,
+            PhysicalOp = "Table-valued function",
+            LogicalOp = "Table-valued function",
+            ActualExecutions = 250,
+            ActualRows = 2500,
+            EstimateRows = 1,
+            HasActualStats = true
+        };
+        var stmt = new PlanStatement
+        {
+            RootNode = tvfNode
+        };
+        var plan = BuildSyntheticPlan(stmt);
+
+        PlanAnalyzer.Analyze(plan);
+
+        var warning = Assert.Single(tvfNode.Warnings, w => w.WarningType == "MSTVF Loop Thrashing");
+        Assert.Equal(PlanWarningSeverity.Warning, warning.Severity);
+        Assert.Contains("executed 250 times in a loop", warning.Message);
+        Assert.NotNull(warning.ActionableFix);
+    }
+
+    [Fact]
+    public void Rule47_MstvfLoopThrashing_CriticalSeverityWhenExecutionsExceed1000()
+    {
+        var tvfNode = new PlanNode
+        {
+            NodeId = 2,
+            PhysicalOp = "Table-valued function",
+            LogicalOp = "Table-valued function",
+            ActualExecutions = 1500,
+            ActualRows = 15000,
+            EstimateRows = 1,
+            HasActualStats = true
+        };
+        var stmt = new PlanStatement
+        {
+            RootNode = tvfNode
+        };
+        var plan = BuildSyntheticPlan(stmt);
+
+        PlanAnalyzer.Analyze(plan);
+
+        var warning = Assert.Single(tvfNode.Warnings, w => w.WarningType == "MSTVF Loop Thrashing");
+        Assert.Equal(PlanWarningSeverity.Critical, warning.Severity);
+    }
+
+    [Fact]
+    public void Rule47_MstvfCardinalityUnderestimation_DetectedWhenRowsExceedEstimateBy100x()
+    {
+        var tvfNode = new PlanNode
+        {
+            NodeId = 2,
+            PhysicalOp = "Table-valued function",
+            LogicalOp = "Table-valued function",
+            ActualExecutions = 1,
+            ActualRows = 25_000,
+            EstimateRows = 100,
+            HasActualStats = true
+        };
+        var stmt = new PlanStatement
+        {
+            RootNode = tvfNode
+        };
+        var plan = BuildSyntheticPlan(stmt);
+
+        PlanAnalyzer.Analyze(plan);
+
+        var warning = Assert.Single(tvfNode.Warnings, w => w.WarningType == "MSTVF Severe Cardinality Underestimation");
+        Assert.Equal(PlanWarningSeverity.Warning, warning.Severity);
+        Assert.Contains("25,000 actual rows against an estimate of 100", warning.Message);
+    }
+
+    [Fact]
+    public void Rule47_MstvfDiagnostic_RespectsDisabledRuleConfig()
+    {
+        var tvfNode = new PlanNode
+        {
+            NodeId = 2,
+            PhysicalOp = "Table-valued function",
+            LogicalOp = "Table-valued function",
+            ActualExecutions = 500,
+            ActualRows = 5000,
+            EstimateRows = 1,
+            HasActualStats = true
+        };
+        var stmt = new PlanStatement
+        {
+            RootNode = tvfNode
+        };
+        var plan = BuildSyntheticPlan(stmt);
+
+        var config = new AnalyzerConfig { Rules = new RulesConfig { Disabled = new List<int> { 47 } } };
+        PlanAnalyzer.Analyze(plan, config);
+
+        Assert.DoesNotContain(tvfNode.Warnings, w => w.WarningType == "MSTVF Loop Thrashing");
+    }
+
+    #endregion
 }

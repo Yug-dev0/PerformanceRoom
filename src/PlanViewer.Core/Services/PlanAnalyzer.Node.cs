@@ -53,6 +53,7 @@ public static partial class PlanAnalyzer
         Rule42_DistinctSort(node, stmt, cfg);
         Rule43_InvertedHashJoin(node, stmt, cfg);
         Rule46_SelectiveBitmapFilterProbe(node, stmt, cfg);
+        Rule47_MstvfPerformanceDiagnostic(node, stmt, cfg);
 
         /* #440: an operator warning's origin is the operator it is hanging off, so it is stamped
            here rather than at each of the 26 places above that add one. Same reasoning as the
@@ -1221,6 +1222,63 @@ public static partial class PlanAnalyzer
                 Message = msg,
                 Severity = severity,
                 ActionableFix = "Enable Batch Mode on Rowstore (compatibility level 150+), add a columnstore index to enable vector processing, or create targeted indexes so the query engine can seek instead of scanning."
+            });
+        }
+    }
+
+    private static void Rule47_MstvfPerformanceDiagnostic(PlanNode node, PlanStatement stmt, AnalyzerConfig cfg)
+    {
+        // Rule 47: Multi-Statement TVF Cardinality Underestimation & Loop Thrashing
+        // Multi-Statement Table-Valued Functions (MSTVFs) lack column statistics and histograms.
+        // When an MSTVF executes repeatedly (e.g. inside a Nested Loops join with >= 100 executions),
+        // or produces orders of magnitude more rows than estimated (>= 100x underestimation with >= 10,000 rows),
+        // it triggers severe TempDB allocation contention and poor join strategy choices.
+        if (cfg.IsRuleDisabled(47))
+            return;
+
+        if (node.LogicalOp != "Table-valued function" && node.PhysicalOp != "Table-valued function")
+            return;
+
+        if (!node.HasActualStats || node.ActualExecutions == 0)
+            return;
+
+        // Check for loop thrashing (executing repeatedly inside nested loops/apply)
+        if (node.ActualExecutions >= 100)
+        {
+            var severity = node.ActualExecutions >= 1_000
+                ? PlanWarningSeverity.Critical
+                : PlanWarningSeverity.Warning;
+
+            var msg = Invariant($"Multi-statement TVF executed {node.ActualExecutions:N0} times in a loop. Repeated execution of table-valued functions creates and drops table variable instances in TempDB on every iteration, leading to heavy PFS/SGAM latch contention and CPU overhead. Inline the TVF logic (inline table-valued function), rewrite as a JOIN with temporary tables, or materialize inputs prior to joining.");
+
+            node.Warnings.Add(new PlanWarning
+            {
+                RuleNumber = 47,
+                WarningType = "MSTVF Loop Thrashing",
+                Message = msg,
+                Severity = severity,
+                ActionableFix = "Rewrite the multi-statement TVF as an inline table-valued function (ITVF), or insert input keys into a #temp table and perform a set-based join."
+            });
+            return;
+        }
+
+        // Check for severe cardinality underestimation on single execution
+        if (node.ActualRows >= 10_000 && node.EstimateRows > 0 && node.ActualRows >= node.EstimateRows * 100)
+        {
+            var underEstRatio = (double)node.ActualRows / node.EstimateRows;
+            var severity = (node.ActualRows >= 100_000 || underEstRatio >= 1_000)
+                ? PlanWarningSeverity.Critical
+                : PlanWarningSeverity.Warning;
+
+            var msg = Invariant($"Multi-statement TVF produced {node.ActualRows:N0} actual rows against an estimate of {node.EstimateRows:N0} ({underEstRatio:F0}x underestimation). Because MSTVFs lack distribution statistics, the query optimizer cannot accurately size downstream memory grants or choose optimal join types. Rewrite as an inline TVF or load rows into a indexed #temp table.");
+
+            node.Warnings.Add(new PlanWarning
+            {
+                RuleNumber = 47,
+                WarningType = "MSTVF Severe Cardinality Underestimation",
+                Message = msg,
+                Severity = severity,
+                ActionableFix = "Convert the function into an inline table-valued function (single RETURN statement) so the optimizer can see underlying table statistics, or insert into a #temp table before joining."
             });
         }
     }
