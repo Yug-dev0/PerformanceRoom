@@ -80,7 +80,7 @@ public class OutputOptionTests
     {
         foreach (var command in CommandsWithOutputOption())
         {
-            foreach (var value in new[] { "json", "text", "both", "JSON", "Text", "BOTH", "markdown", "md", "html", "all", "MARKDOWN", "HTML" })
+            foreach (var value in new[] { "json", "text", "both", "JSON", "Text", "BOTH", "markdown", "md", "html", "mermaid", "all", "MARKDOWN", "HTML", "MERMAID" })
             {
                 var args = RequiredArguments(command);
                 args.AddRange(new[] { "--output", value });
@@ -173,15 +173,16 @@ public class OutputOptionTests
         ResultMapper.Map(PlanTestHelper.LoadAndAnalyze("row_goal_plan.sqlplan"), "row_goal_plan.sqlplan");
 
     [Theory]
-    [InlineData("json", true, false, false, false)]
-    [InlineData("text", false, true, false, false)]
-    [InlineData("both", true, true, false, false)]
-    [InlineData("markdown", false, false, true, false)]
-    [InlineData("md", false, false, true, false)]
-    [InlineData("html", false, false, false, true)]
-    [InlineData("all", true, true, true, true)]
+    [InlineData("json", true, false, false, false, false)]
+    [InlineData("text", false, true, false, false, false)]
+    [InlineData("both", true, true, false, false, false)]
+    [InlineData("markdown", false, false, true, false, false)]
+    [InlineData("md", false, false, true, false, false)]
+    [InlineData("html", false, false, false, true, false)]
+    [InlineData("mermaid", false, false, false, false, true)]
+    [InlineData("all", true, true, true, true, true)]
     public async Task TheFileWriter_WritesTheFilesEachAcceptedValueNames(
-        string format, bool json, bool text, bool markdown, bool html)
+        string format, bool json, bool text, bool markdown, bool html, bool mermaid)
     {
         var directory = Directory.CreateTempSubdirectory("planview-output-");
         try
@@ -193,6 +194,7 @@ public class OutputOptionTests
             Assert.Equal(text, File.Exists(Path.Combine(directory.FullName, "plan.analysis.txt")));
             Assert.Equal(markdown, File.Exists(Path.Combine(directory.FullName, "plan.analysis.md")));
             Assert.Equal(html, File.Exists(Path.Combine(directory.FullName, "plan.analysis.html")));
+            Assert.Equal(mermaid, File.Exists(Path.Combine(directory.FullName, "plan.plan.mermaid")));
         }
         finally
         {

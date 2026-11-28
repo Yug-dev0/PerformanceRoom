@@ -78,6 +78,13 @@ public sealed class PlanReplModule(IPlanCatalog catalog, PlanOperations operatio
                         .WithDescription("Export or display plan analysis in Markdown format")
                         .ReadOnly();
 
+                    scope.Map(
+                            "mermaid",
+                            (string id, CancellationToken cancellationToken) =>
+                                Execute(() => operations.GetMermaid(id, cancellationToken)))
+                        .WithDescription("Export or display execution plan tree in Mermaid flowchart format")
+                        .ReadOnly();
+
                     scope.Map("close", (string id) => Close(id))
                         .WithDescription("Close this in-memory plan session");
                 },

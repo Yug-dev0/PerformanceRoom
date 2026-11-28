@@ -24,6 +24,7 @@ public sealed class PlanReplTests
         var operators = await session.RunCommandAsync($"plan {id} operators --top 1 --json --no-logo", cancellationToken);
         var indexes = await session.RunCommandAsync($"plan {id} missing-indexes --json --no-logo", cancellationToken);
         var markdown = await session.RunCommandAsync($"plan {id} markdown --no-logo", cancellationToken);
+        var mermaid = await session.RunCommandAsync($"plan {id} mermaid --no-logo", cancellationToken);
 
         Assert.Equal(0, opened.ExitCode);
         Assert.True(summary.ExitCode == 0, $"Summary failed: {summary.OutputText}");
@@ -31,7 +32,9 @@ public sealed class PlanReplTests
         Assert.True(operators.ExitCode == 0, $"Operators failed: {operators.OutputText}");
         Assert.True(indexes.ExitCode == 0, $"Indexes failed: {indexes.OutputText}");
         Assert.True(markdown.ExitCode == 0, $"Markdown failed: {markdown.OutputText}");
+        Assert.True(mermaid.ExitCode == 0, $"Mermaid failed: {mermaid.OutputText}");
         Assert.Contains("# SQL Execution Plan Analysis", markdown.OutputText);
+        Assert.Contains("flowchart RL", mermaid.OutputText);
         Assert.Equal(1, summary.GetResult<PlanSummaryResult>().TotalStatements);
         Assert.NotEmpty(warnings.GetResult<PlanWarningsResult>().Warnings);
         Assert.Single(operators.GetResult<ExpensiveOperatorsResult>().Operators);

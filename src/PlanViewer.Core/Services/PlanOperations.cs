@@ -595,6 +595,27 @@ public sealed class PlanOperations
         return MarkdownExporter.Export(analysis);
     }
 
+    public string GetMermaid(string sessionId) =>
+        GetMermaid(sessionId, CancellationToken.None);
+
+    internal string GetMermaid(
+        string sessionId,
+        CancellationToken cancellationToken) =>
+        GetMermaid(GetRequiredSession(sessionId), cancellationToken);
+
+    public string GetMermaid(PlanSession session) =>
+        GetMermaid(session, CancellationToken.None);
+
+    internal string GetMermaid(
+        PlanSession session,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        using var querySlot = AcquireQuerySlot(cancellationToken);
+        var analysis = GetAnalysisForRequest(session, cancellationToken);
+        return MermaidExporter.Export(analysis);
+    }
+
     private sealed class NoopDisposable : IDisposable
     {
         internal static NoopDisposable Instance { get; } = new();

@@ -56,7 +56,7 @@ public static class PlanAnalysisRunner
     }
 
     /// <summary>The values --output accepts.</summary>
-    public static readonly IReadOnlyList<string> OutputFormats = new[] { "json", "text", "both", "markdown", "md", "html", "all" };
+    public static readonly IReadOnlyList<string> OutputFormats = new[] { "json", "text", "both", "markdown", "md", "html", "mermaid", "all" };
 
     /// <summary>
     /// Builds the --output option for a command, so every command that takes it accepts the same
@@ -144,6 +144,12 @@ public static class PlanAnalysisRunner
         {
             var htmlPath = Path.Combine(outDir, $"{label}.analysis.html");
             await File.WriteAllTextAsync(htmlPath, HtmlExporter.Export(result, textOutputLazy.Value));
+        }
+
+        if (outputFormat is "mermaid" or "all")
+        {
+            var mermaidPath = Path.Combine(outDir, $"{label}.plan.mermaid");
+            await File.WriteAllTextAsync(mermaidPath, MermaidExporter.Export(result));
         }
     }
 }

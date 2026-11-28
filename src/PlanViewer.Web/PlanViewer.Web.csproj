@@ -49,6 +49,7 @@
     <Compile Include="..\PlanViewer.Core\Output\MetricFormatter.cs" Link="Core\Output\MetricFormatter.cs" />
     <Compile Include="..\PlanViewer.Core\Output\TextFormatter.cs" Link="Core\Output\TextFormatter.cs" />
     <Compile Include="..\PlanViewer.Core\Output\MarkdownExporter.cs" Link="Core\Output\MarkdownExporter.cs" />
+    <Compile Include="..\PlanViewer.Core\Output\MermaidExporter.cs" Link="Core\Output\MermaidExporter.cs" />
     <Compile Include="..\PlanViewer.Core\Output\HtmlExporter.cs" Link="Core\Output\HtmlExporter.cs" />
   </ItemGroup>
 

@@ -197,6 +197,9 @@ planview analyze slow_query.sqlplan --output text
 # GitHub-Flavored Markdown summary table (ideal for PR comments & issue reports)
 planview analyze slow_query.sqlplan --output markdown
 
+# Interactive Mermaid flowchart diagram (GitHub-native visual execution plan)
+planview analyze slow_query.sqlplan --output mermaid
+
 # Self-contained HTML interactive report
 planview analyze slow_query.sqlplan --output html
 
@@ -215,6 +218,7 @@ planview repl
 [plan slow_query]> operators --top 10
 [plan slow_query]> missing-indexes --json
 [plan slow_query]> markdown
+[plan slow_query]> mermaid
 ```
 [plan slow_query]> close
 ```

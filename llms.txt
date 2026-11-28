@@ -5,8 +5,8 @@
 - Analyzes .sqlplan XML files or captures plans live from SQL Server
 - 40+ rules covering memory, estimates, indexes, parallelism, joins, filters, functions, parameters, patterns, compilation, objects, and operators
 - Query Store browser with search by identifier, multi-plan history charting, and in-line bar charts
-- CLI supports batch processing of .sql file directories with JSON, text, Markdown, and HTML report output
-- Interactive REPL with in-memory plan analysis, operator inspection, and markdown export
+- CLI supports batch processing of .sql file directories with JSON, text, Markdown, Mermaid diagrams, and HTML report output
+- Interactive REPL with in-memory plan analysis, operator inspection, markdown, and mermaid export
 - Enterprise missing index DDL scripter supporting ONLINE, MAXDOP, DATA_COMPRESSION, and SORT_IN_TEMPDB options
 - Built-in MCP server with 13 tools for plan analysis and Query Store data
 - SSMS 18-22 extension adds "Open in Performance Room" context menu
