@@ -616,6 +616,35 @@ public sealed class PlanOperations
         return MermaidExporter.Export(analysis);
     }
 
+    public string GetDiff(string sessionAId, string sessionBId) =>
+        GetDiff(sessionAId, sessionBId, CancellationToken.None);
+
+    internal string GetDiff(
+        string sessionAId,
+        string sessionBId,
+        CancellationToken cancellationToken)
+    {
+        var sessionA = GetRequiredSession(sessionAId);
+        var sessionB = GetRequiredSession(sessionBId);
+        return GetDiff(sessionA, sessionB, cancellationToken);
+    }
+
+    public string GetDiff(PlanSession sessionA, PlanSession sessionB) =>
+        GetDiff(sessionA, sessionB, CancellationToken.None);
+
+    internal string GetDiff(
+        PlanSession sessionA,
+        PlanSession sessionB,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(sessionA);
+        ArgumentNullException.ThrowIfNull(sessionB);
+        using var querySlot = AcquireQuerySlot(cancellationToken);
+        var analysisA = GetAnalysisForRequest(sessionA, cancellationToken);
+        var analysisB = GetAnalysisForRequest(sessionB, cancellationToken);
+        return PlanDiffEngine.ExportMarkdownDiff(analysisA, analysisB, sessionA.Label, sessionB.Label);
+    }
+
     private sealed class NoopDisposable : IDisposable
     {
         internal static NoopDisposable Instance { get; } = new();

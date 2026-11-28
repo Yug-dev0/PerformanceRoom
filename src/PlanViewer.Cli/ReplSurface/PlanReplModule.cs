@@ -26,6 +26,13 @@ public sealed class PlanReplModule(IPlanCatalog catalog, PlanOperations operatio
                 .ReadOnly();
 
             plan.Map(
+                    "compare {idA} {idB}",
+                    (string idA, string idB, CancellationToken cancellationToken) =>
+                        Execute(() => operations.GetDiff(idA, idB, cancellationToken)))
+                .WithDescription("Compare two loaded plans and display a Markdown diff")
+                .ReadOnly();
+
+            plan.Map(
                     "open {path}",
                     [Description("Open a .sqlplan file and enter its plan context")]
             (string path, CancellationToken cancellationToken, IMcpClientRoots? roots = null) =>
@@ -83,6 +90,13 @@ public sealed class PlanReplModule(IPlanCatalog catalog, PlanOperations operatio
                             (string id, CancellationToken cancellationToken) =>
                                 Execute(() => operations.GetMermaid(id, cancellationToken)))
                         .WithDescription("Export or display execution plan tree in Mermaid flowchart format")
+                        .ReadOnly();
+
+                    scope.Map(
+                            "diff {otherId}",
+                            (string id, string otherId, CancellationToken cancellationToken) =>
+                                Execute(() => operations.GetDiff(id, otherId, cancellationToken)))
+                        .WithDescription("Compare this plan against another plan and display a Markdown diff")
                         .ReadOnly();
 
                     scope.Map("close", (string id) => Close(id))

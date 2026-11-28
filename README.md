@@ -228,8 +228,9 @@ planview repl
 [plan slow_query]> missing-indexes --json
 [plan slow_query]> markdown
 [plan slow_query]> mermaid
-```
+[plan slow_query]> diff fast_query
 [plan slow_query]> close
+> plan compare slow_query fast_query
 ```
 
 ### Live Server Plan Capture
